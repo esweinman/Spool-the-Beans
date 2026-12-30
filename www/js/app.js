@@ -1,0 +1,981 @@
+// Spool the Beans! — main app. Data stored on phone (localStorage).
+(function () {
+  'use strict';
+  const APP_VERSION_FALLBACK = '1.1.0';
+  const REPO = 'esweinman/Spool-the-Beans';
+  const CHANGELOG = [
+    { version: '1.1.0', date: '2026-12-28', notes: ['First-run printer picker: pick your printer from a searchable list before anything else; change it later in Settings. Printer-specific logic (live slots, AMS/aux mapping, Bambu Studio tabs, 3MF conversion) now applies only where your printer has that feature. Removed no-file mode.'] },
+    { version: '1.0.0', date: '2026-12-28', notes: ['First full build: upload 3MF/STL, printer-mismatch comparison + conversion, smart branching, live AMS/external slot check, changes by Bambu Studio tab, history with success/failure learning loop, Presets page, editable filament types and presets, preset file import/export, update check on open.'] }
+  ];
+
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const DEFAULT_STATE = () => ({
+    settings: {
+      printerPicked: false, printerId: '',
+      printerModel: '', printerLabel: '',
+      printerFeatures: { bambu: false, ams: false, dual: false },
+      nozzle: '0.4', nozzleType: '', plate: '', plateConfig: '',
+      buildVolume: { x: 256, y: 256, z: 256 },
+      printerIp: '', printerSerial: '', printerAccessCode: ''
+    },
+    filaments: [
+      'SUNLU PLA+ 2.0', 'SUNLU PLA+', 'Amolen Silk PLA', 'SUNLU Marble PLA', 'SUNLU Wood PLA',
+      'ELEGOO Wood PLA', 'Polymaker PETG', 'Inland PETG', 'Kexcelled PETG',
+      'Creality Hyper PLA-CF', 'HIRIWESYPA Matte PLA', 'Generic PLA', 'Generic PETG'
+    ].map(name => ({ id: uid(), name, material: name.includes('PETG') ? 'PETG' : 'PLA' })),
+    presets: [
+      { id: uid(), name: 'Sunlu PLA+ 2.0 @ 0.4 - Calibrated', kind: 'filament', filament: 'SUNLU PLA+ 2.0', printer: 'Bambu Lab X2D', date: '2026-12-28', status: 'ongoing', flowRatio: '0.9212', kFactor: '0.020', notes: 'Calibrated on main nozzle, 0.4 Standard. Force-cool end G-code in Bambu Studio preset.', changes: [], linkedSetups: [] },
+      { id: uid(), name: 'Amolen Silk PLA - Calibrated', kind: 'filament', filament: 'Amolen Silk PLA', printer: 'Bambu Lab X2D', date: '2026-12-28', status: 'ongoing', flowRatio: '', kFactor: '', notes: '', changes: [], linkedSetups: [] },
+      { id: uid(), name: '0.20mm Standard @BBL X2D - Fast', kind: 'process', filament: 'SUNLU PLA+ 2.0', printer: 'Bambu Lab X2D', date: '2026-12-28', status: 'ongoing', flowRatio: '', kFactor: '', notes: 'Unvalidated — testing on X2D Tool Case inserts reprint. Base: 0.20mm Standard @BBL X2D. General PLA functional parts; speeds assume max volumetric ~16 mm³/s.',
+        changes: [
+          { tab: 'Quality', setting: 'Layer height', from: '0.20 mm', to: '0.28 mm' },
+          { tab: 'Quality', setting: 'Ironing', from: 'On', to: 'Off' },
+          { tab: 'Strength', setting: 'Sparse infill density', from: '12%', to: '8%' },
+          { tab: 'Strength', setting: 'Sparse infill pattern', from: 'Gyroid', to: 'Grid' },
+          { tab: 'Strength', setting: 'Top shell layers', from: '5', to: '3' },
+          { tab: 'Strength', setting: 'Bottom shell layers', from: '5', to: '3' },
+          { tab: 'Speed', setting: 'Outer wall speed', from: '50 mm/s', to: '80 mm/s' },
+          { tab: 'Speed', setting: 'Initial layer speed', from: '50 mm/s', to: '60 mm/s' }
+        ], linkedSetups: [] }
+    ],
+    history: []
+  });
+
+  let state;
+  try { state = JSON.parse(localStorage.getItem('stb-state')) || DEFAULT_STATE(); }
+  catch (e) { state = DEFAULT_STATE(); }
+  // Existing installs (saved before the picker existed) already have a printer.
+  if (state.settings && state.settings.printerPicked === undefined) {
+    state.settings.printerPicked = !!state.settings.printerLabel;
+    const match = (window.STBPrinters ? STBPrinters.PRINTERS : [])
+      .find(x => x.model.toLowerCase() === String(state.settings.printerModel || '').toLowerCase());
+    state.settings.printerId = match ? match.id : 'custom';
+    state.settings.printerFeatures = match
+      ? { bambu: !!match.bambu, ams: !!match.ams, dual: !!match.dual }
+      : { bambu: /bambu/i.test(state.settings.printerModel || ''), ams: /bambu/i.test(state.settings.printerModel || ''), dual: /x2d|h2d|h2c/i.test(state.settings.printerModel || '') };
+  }
+  const save = () => localStorage.setItem('stb-state', JSON.stringify(state));
+
+  let appVersion = APP_VERSION_FALLBACK;
+  let screen = 'home'; // home | flow | history | presets | settings | setup | presetEdit | filamentEdit | printerPicker
+  let pickerReturn = 'home'; // where the printer picker returns to
+  let pickerQuery = '';
+  let flow = null;     // active decision flow
+  let viewingSetupId = null;
+  let editingPresetId = null;
+  let editingFilamentId = null;
+
+  const $app = document.getElementById('app');
+  const printer = () => ({
+    model: state.settings.printerModel, label: state.settings.printerLabel,
+    nozzle: state.settings.nozzle, plate: state.settings.plate,
+    plateConfig: state.settings.plateConfig, buildVolume: state.settings.buildVolume
+  });
+  // Printer-specific features, used only where the selected printer has them.
+  const caps = () => state.settings.printerFeatures || { bambu: false, ams: false, dual: false };
+
+  function toast(msg) {
+    const t = document.createElement('div');
+    t.className = 'toast'; t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 3200);
+  }
+
+  const ICONS = {
+    gear: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg>',
+    home: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/></svg>',
+    hist: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
+    preset: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
+    upload: '<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#14b8a6" stroke-width="1.7"><path d="M12 16V4m0 0 4 4m-4-4L8 8"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>'
+  };
+
+  function shell(body) {
+    const navBtn = (id, icon, label) =>
+      `<button class="${screen === id || (id === 'home' && screen === 'flow') || (id === 'history' && screen === 'setup') ? 'on' : ''}" data-nav="${id}">${icon}${label}</button>`;
+    $app.innerHTML = `
+      <header class="top">
+        <div class="logo">Spool the Beans<span>!</span></div>
+        <button class="gear" data-nav="settings" aria-label="Settings">${ICONS.gear}</button>
+      </header>
+      <div><span class="chip"><span class="dot"></span>${esc(state.settings.printerLabel)}${state.settings.nozzle ? ' · ' + esc(state.settings.nozzle) + (state.settings.nozzleType ? ' ' + esc(state.settings.nozzleType) : '') : ''}${state.settings.plate ? ' · ' + esc(state.settings.plate) : ''}</span></div>
+      ${body}
+      <nav class="bottom">
+        ${navBtn('home', ICONS.home, 'Home')}
+        ${navBtn('history', ICONS.hist, 'History')}
+        ${navBtn('presets', ICONS.preset, 'Presets')}
+      </nav>`;
+    $app.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => { screen = b.dataset.nav; render(); });
+  }
+
+  // ---------- Home ----------
+  function renderHome() {
+    shell(`
+      <h1>What are we<br>printing?</h1>
+      <p class="sub">Drop in a file. Get only the changes you need.</p>
+      <div class="card upload" id="uploadCard">${ICONS.upload}
+        <div class="t">Upload 3MF or STL</div>
+        <div class="s">${caps().bambu ? 'Printer check runs first, automatically' : 'Settings and geometry checked first'}</div>
+      </div>
+      ${state.history.length ? `<h2>Recent setups</h2>` + state.history.slice(0, 3).map(setupCard).join('') : ''}
+    `);
+    document.getElementById('uploadCard').onclick = () => document.getElementById('fileInput').click();
+    bindSetupCards();
+  }
+
+  function outcomeTag(s) {
+    if (s.outcome === 'success') return '<span class="tag good">SUCCESS</span>';
+    if (s.outcome === 'failed') return '<span class="tag bad">FAILED</span>';
+    return '<span class="tag warn">NOT MARKED</span>';
+  }
+  function setupCard(s) {
+    return `<div class="card listitem" data-setup="${s.id}">
+      <div class="flexbetween"><div style="font-weight:750">${esc(s.title)}</div>${outcomeTag(s)}</div>
+      <div class="muted small" style="margin-top:5px">${esc(s.date)} · ${esc(s.filamentSummary || '')}</div>
+    </div>`;
+  }
+  function bindSetupCards() {
+    $app.querySelectorAll('[data-setup]').forEach(c => c.onclick = () => { viewingSetupId = c.dataset.setup; screen = 'setup'; render(); });
+  }
+
+  // ---------- Decision flow ----------
+  function startFlow(parsed) {
+    flow = {
+      parsed, step: 'mismatch', answers: {}, warnings: [], slots: null, slotsError: null,
+      changes: [], alreadyRight: [], converted: null, conversionError: null,
+      projectFilaments: [], knownType: null, pastSetup: null, savedId: null
+    };
+    const used = parsed.usedFilaments && parsed.usedFilaments.length ? parsed.usedFilaments : null;
+    const src = used || parsed.filaments;
+    flow.projectFilaments = src.map(f => ({ type: f.type || '', colour: f.colour || '', preset: f.preset || '', nozzle: null }));
+    // 3MF printer conversion is a Bambu Studio file operation; other printers
+    // skip it and go straight to questions (build-volume fit is still checked).
+    const mismatch = caps().bambu && parsed.printerModel &&
+      parsed.printerModel.toLowerCase() !== state.settings.printerModel.toLowerCase();
+    flow.mismatch = !!mismatch;
+    if (!mismatch) flow.step = 'questions';
+    screen = 'flow';
+    render();
+  }
+
+  async function handleFile(file) {
+    try {
+      const buf = await file.arrayBuffer();
+      const parsed = /\.stl$/i.test(file.name) ? STBParse.parseSTL(buf, file.name) : await STBParse.parse3MF(buf, file.name);
+      startFlow(parsed);
+    } catch (e) {
+      toast('Could not read that file: ' + e.message);
+    }
+  }
+
+  function renderFlow() {
+    if (!flow) { screen = 'home'; return render(); }
+    if (flow.step === 'mismatch') return renderMismatch();
+    if (flow.step === 'questions') return renderQuestions();
+    if (flow.step === 'slots') return renderSlots();
+    if (flow.step === 'results') return renderResults();
+  }
+
+  function renderMismatch() {
+    const p = flow.parsed, pr = printer();
+    const geo = p.geo;
+    shell(`
+      <h2>Different printer</h2>
+      <p class="sub">This 3MF was made for another printer. Checked before anything else.</p>
+      <div class="card">
+        <div class="row"><span class="k">File printer</span><span class="v">${esc(p.printerModel)}</span></div>
+        <div class="row"><span class="k">Your printer</span><span class="v">${esc(pr.label)}</span></div>
+        ${p.settings && p.settings.printable_area ? `<div class="row"><span class="k">File build area</span><span class="v">${esc(p.settings.printable_area[2] || '')} mm</span></div>` : ''}
+        <div class="row"><span class="k">Your build volume</span><span class="v">${pr.buildVolume.x} × ${pr.buildVolume.y} × ${pr.buildVolume.z} mm</span></div>
+        ${geo ? `<div class="row"><span class="k">Model size</span><span class="v">${geo.size.join(' × ')} mm</span></div>` : ''}
+      </div>
+      <div id="convArea">
+        ${flow.conversionError ? `<div class="card bad"><b>Not possible.</b><div class="muted small" style="margin-top:5px">${esc(flow.conversionError)}</div></div>` : ''}
+        ${flow.converted ? `<div class="card"><b>Converted file ready.</b><div class="muted small" style="margin-top:5px">Designer settings preserved. Open it in Bambu Studio, confirm the plate, and re-slice before printing.</div></div>` : ''}
+      </div>
+      ${flow.converted
+        ? `<button class="btn primary" id="dlConverted">Download converted 3MF</button>`
+        : flow.conversionError ? ''
+        : `<button class="btn primary" id="doConvert">Convert to ${esc(pr.label)}</button>`}
+      <button class="btn" id="continueFlow">Continue to questions</button>
+      <button class="btn" id="cancelFlow">Cancel</button>
+    `);
+    const dc = document.getElementById('doConvert');
+    if (dc) dc.onclick = async () => {
+      dc.textContent = 'Converting…';
+      const res = await STBParse.convert3MF(flow.parsed, printer());
+      if (res.ok) flow.converted = res.blob; else flow.conversionError = res.reason;
+      render();
+    };
+    const dl = document.getElementById('dlConverted');
+    if (dl) dl.onclick = () => downloadBlob(flow.converted, flow.parsed.fileName.replace(/\.3mf$/i, '') + '-' + state.settings.printerModel.replace(/^Bambu Lab /, '').replace(/\s+/g, '') + '.3mf');
+    document.getElementById('continueFlow').onclick = () => { flow.step = 'questions'; render(); };
+    document.getElementById('cancelFlow').onclick = () => { flow = null; screen = 'home'; render(); };
+  }
+
+  function downloadBlob(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  }
+
+  // Question plan depends on file + history. Known print type (seen in saved
+  // history) branches on past solutions; new type gets simple questions.
+  function questionPlan() {
+    const qs = [];
+    const p = flow.parsed;
+    const fileSaysFilament = p && flow.projectFilaments.length && flow.projectFilaments.some(f => f.type);
+    if (!fileSaysFilament) qs.push({ id: 'filament', q: 'What filament, and how many?', type: 'filament' });
+    qs.push({ id: 'printType', q: 'What are you printing?', type: 'text', placeholder: 'e.g. tool case insert, spool adapter, card' });
+    const flags = p ? STBParse.geometryFlags(p.geo, printer().buildVolume) : [];
+    flow.geoFlags = flags;
+    if (flags.some(f => f.id === 'overhang'))
+      qs.push({ id: 'supports', q: 'Supports?', type: 'choice', options: [
+        { v: 'tree', label: 'Tree supports' }, { v: 'normal', label: 'Normal supports' }, { v: 'none', label: 'No supports' }] });
+    if (flags.some(f => ['flat', 'tall', 'thin'].includes(f.id)))
+      qs.push({ id: 'brim', q: 'Brim?', type: 'choice', options: [
+        { v: 'auto', label: 'Auto brim' }, { v: 'outer', label: 'Outer brim only' }, { v: 'none', label: 'No brim' }] });
+    qs.push({ id: 'speed', q: 'Speed or finish?', type: 'choice', options: [
+      { v: 'standard', label: 'Standard' }, { v: 'fast', label: 'Fast — functional part' }, { v: 'fine', label: 'Fine finish' }] });
+    return qs;
+  }
+
+  function findPastSetup(printType) {
+    if (!printType) return null;
+    const words = printType.toLowerCase().split(/\W+/).filter(w => w.length > 3);
+    return state.history.find(s => {
+      const t = (s.printType || s.title || '').toLowerCase();
+      return words.some(w => t.includes(w));
+    }) || null;
+  }
+
+  function renderQuestions() {
+    if (!flow.plan) { flow.plan = questionPlan(); flow.qi = 0; }
+    // After printType is answered, check history: known type gets past-solution branch.
+    if (flow.answers.printType && !flow.pastChecked) {
+      flow.pastChecked = true;
+      flow.pastSetup = findPastSetup(flow.answers.printType);
+      if (flow.pastSetup) {
+        const past = flow.pastSetup;
+        flow.plan.splice(flow.qi, 0, {
+          id: 'past', type: 'choice',
+          q: `You've printed this type before (${past.date}${past.outcome ? ', ' + past.outcome : ''}). Use that setup?`,
+          options: [
+            { v: 'same', label: 'Same as last time', sub: past.filamentSummary || '' },
+            { v: 'adjust', label: 'Start from last time, adjust for what happened' },
+            { v: 'fresh', label: 'Fresh answers' }
+          ]
+        });
+      }
+    }
+    if (flow.qi >= flow.plan.length) { flow.step = 'slots'; return renderSlots(); }
+    const q = flow.plan[flow.qi];
+    const pct = Math.round((flow.qi / flow.plan.length) * 100);
+    let body = `<div class="progress"><i style="width:${pct}%"></i></div><h2>${esc(q.q)}</h2>`;
+    if (flow.geoFlags && flow.geoFlags.length && flow.qi === 0)
+      body += flow.geoFlags.map(f => `<div class="card warn"><span class="tag warn">GEOMETRY</span><div class="small" style="margin-top:7px">${esc(f.text)}</div></div>`).join('');
+    if (q.type === 'choice') {
+      body += q.options.map(o => `<button class="opt" data-v="${esc(o.v)}">${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('');
+    } else if (q.type === 'text') {
+      body += `<input type="text" id="qText" placeholder="${esc(q.placeholder || '')}" value="${esc(flow.answers[q.id] || '')}">
+               <button class="btn primary" id="qNext">Next</button>`;
+    } else if (q.type === 'filament') {
+      body += `<label class="f">Filament</label>
+        <select id="qFilament">${state.filaments.map(f => `<option>${esc(f.name)}</option>`).join('')}</select>
+        <label class="f">How many filaments?</label>
+        <select id="qCount"><option>1</option><option>2</option><option>3</option><option>4</option></select>
+        <button class="btn primary" id="qNext">Next</button>`;
+    }
+    if (flow.qi > 0) body += `<button class="btn" id="qBack">Back</button>`;
+    shell(body);
+    $app.querySelectorAll('.opt').forEach(b => b.onclick = () => {
+      flow.answers[q.id] = b.dataset.v;
+      flow.qi++; render();
+    });
+    const next = document.getElementById('qNext');
+    if (next) next.onclick = () => {
+      if (q.type === 'text') flow.answers[q.id] = document.getElementById('qText').value.trim();
+      if (q.type === 'filament') {
+        flow.answers.filament = document.getElementById('qFilament').value;
+        flow.answers.filamentCount = +document.getElementById('qCount').value;
+        const mat = (state.filaments.find(f => f.name === flow.answers.filament) || {}).material || '';
+        flow.projectFilaments = Array.from({ length: flow.answers.filamentCount }, () => ({ type: mat, colour: '', preset: flow.answers.filament, nozzle: null }));
+      }
+      flow.qi++; render();
+    };
+    const back = document.getElementById('qBack');
+    if (back) back.onclick = () => { flow.qi--; render(); };
+  }
+
+  // Live slot check — part of the logic path, after questions.
+  async function renderSlots() {
+    if (!caps().bambu || !caps().ams) {
+      // No live slot reading on this printer — general flow only.
+      flow.slots = null; flow.slotsError = null; flow.warnings = [];
+      buildResults();
+      flow.step = 'results';
+      return render();
+    }
+    shell(`<h2>Checking printer slots…</h2><p class="sub">Reading AMS and external spool live from the printer.</p>`);
+    const res = await STBPrinter.readSlots(state.settings);
+    if (screen !== 'flow' || !flow || flow.step !== 'slots') return;
+    if (res.ok) {
+      flow.slots = res.slots;
+      // Nozzle assignment question is implicit: if 2+ project filaments, the
+      // slicer may group one to auxiliary. Flag risk via mappingWarnings with
+      // aux assumed for the second filament when colours are known.
+      const pf = flow.projectFilaments.map((f, i) => ({ ...f, nozzle: caps().dual && flow.projectFilaments.length > 1 && i > 0 ? 'aux' : 'main' }));
+      flow.warnings = STBPrinter.mappingWarnings(pf, res.slots);
+    } else {
+      flow.slotsError = res.reason;
+      flow.warnings = [];
+    }
+    buildResults();
+    flow.step = 'results';
+    render();
+  }
+
+  const FAILURE_FIXES = {
+    'Filament grouping / wrong nozzle': [
+      { tab: 'Preview', setting: 'Regroup filament', to: 'Both filaments to Main nozzle, none to Auxiliary' },
+      { tab: 'Preview', setting: 'Send print job mapping', to: 'Verify Main shows both AMS slots before sending' }],
+    'Stringing': [
+      { tab: 'Filament', setting: 'Nozzle temperature', to: 'Lower by 5 °C' },
+      { tab: 'Filament', setting: 'Retraction length', to: 'Increase slightly' }],
+    'Warping / lifted corners': [
+      { tab: 'Others', setting: 'Brim type', to: 'Outer brim, 5 mm' },
+      { tab: 'Filament', setting: 'Plate temperature', to: 'Raise by 5 °C' }],
+    'Poor layer adhesion': [
+      { tab: 'Filament', setting: 'Nozzle temperature', to: 'Raise by 5 °C' },
+      { tab: 'Speed', setting: 'Outer wall speed', to: 'Reduce by 20%' }],
+    'Rough top surface': [
+      { tab: 'Strength', setting: 'Top shell layers', to: '5' },
+      { tab: 'Quality', setting: 'Top surface pattern', to: 'Monotonic' },
+      { tab: 'Speed', setting: 'Top surface speed', to: 'Reduce' }],
+    'Spaghetti / print came loose': [
+      { tab: 'Others', setting: 'Brim type', to: 'Outer brim, 5 mm' },
+      { tab: 'Quality', setting: 'First layer height', to: '0.20 mm, check plate is clean' }],
+    'Clog': [
+      { tab: 'Filament', setting: 'Max volumetric speed', to: 'Reduce' },
+      { tab: 'Filament', setting: 'Nozzle temperature', to: 'Raise by 5 °C' }],
+    'Supports hard to remove': [
+      { tab: 'Support', setting: 'Support type', to: 'Tree' },
+      { tab: 'Support', setting: 'Top Z distance', to: 'Increase by 0.04 mm' }],
+    'Elephant foot': [
+      { tab: 'Quality', setting: 'Elephant foot compensation', to: '0.15 mm' }],
+    'Other': []
+  };
+
+  function buildResults() {
+    const p = flow.parsed, s = p && p.settings, a = flow.answers;
+    const changes = [], already = [];
+    const add = (tab, setting, from, to) => {
+      if (from != null && String(from) === String(to)) already.push(`${setting}: ${to}`);
+      else changes.push({ tab, setting, from: from == null ? '' : String(from), to: String(to) });
+    };
+    const get = k => (s && s[k] != null ? (Array.isArray(s[k]) ? s[k][0] : s[k]) : null);
+
+    // Past-solution branch
+    if (flow.pastSetup && (a.past === 'same' || a.past === 'adjust')) {
+      for (const c of flow.pastSetup.changes || []) changes.push({ ...c });
+      if (a.past === 'adjust' && flow.pastSetup.outcome === 'failed') {
+        const fixes = (FAILURE_FIXES[flow.pastSetup.failureReason] || [])
+          .filter(f => caps().dual || f.tab !== 'Preview');
+        for (const f of fixes)
+          if (!changes.some(c => c.setting === f.setting)) changes.push({ tab: f.tab, setting: f.setting, from: '', to: f.to });
+      }
+    }
+
+    // Speed / finish
+    if (a.speed === 'fast') {
+      const fast = state.presets.find(x => x.name.includes('- Fast') &&
+        (!x.printer || x.printer.toLowerCase() === state.settings.printerModel.toLowerCase()));
+      if (fast) for (const c of fast.changes) if (!changes.some(x => x.setting === c.setting)) changes.push({ ...c });
+      else {
+        add('Quality', 'Layer height', get('layer_height'), '0.28');
+        add('Quality', 'Ironing', get('ironing_type'), 'none');
+        add('Strength', 'Sparse infill density', get('sparse_infill_density'), '8%');
+        add('Speed', 'Outer wall speed', get('outer_wall_speed'), '80');
+      }
+    } else if (a.speed === 'fine') {
+      add('Quality', 'Layer height', get('layer_height'), '0.12');
+      add('Quality', 'Ironing', get('ironing_type'), 'top surfaces');
+      add('Speed', 'Outer wall speed', get('outer_wall_speed'), '50');
+    } else if (s) {
+      add('Quality', 'Layer height', get('layer_height'), get('layer_height'));
+    }
+
+    // Supports / brim from answers or geometry
+    if (a.supports) {
+      if (a.supports === 'none') add('Support', 'Enable support', get('enable_support'), '0');
+      else {
+        add('Support', 'Enable support', get('enable_support'), '1');
+        add('Support', 'Support type', get('support_type'), a.supports === 'tree' ? 'tree(auto)' : 'normal(auto)');
+      }
+    }
+    if (a.brim) add('Others', 'Brim type', get('brim_type'), a.brim === 'none' ? 'no_brim' : a.brim === 'outer' ? 'outer_only' : 'auto_brim');
+
+    // Filament preset match
+    const filamentName = a.filament || (flow.projectFilaments[0] && flow.projectFilaments[0].preset) || '';
+    const cal = state.presets.find(x => x.kind === 'filament' && filamentName &&
+      (!x.printer || x.printer.toLowerCase() === state.settings.printerModel.toLowerCase()) &&
+      (filamentName.toLowerCase().includes(x.filament.toLowerCase().split(' ')[0]) || x.filament.toLowerCase().includes(filamentName.toLowerCase().split(' ')[0])));
+    if (cal) {
+      changes.push({ tab: 'Filament', setting: 'Filament preset', from: filamentName, to: cal.name });
+      if (cal.flowRatio) add('Filament', 'Flow ratio', get('filament_flow_ratio'), cal.flowRatio);
+      if (cal.kFactor) add('Filament', 'Pressure advance (K)', get('pressure_advance'), cal.kFactor);
+    }
+
+    // Already-right from file settings that need no change
+    if (s) {
+      if (get('wall_loops')) already.push(`Wall loops: ${get('wall_loops')}`);
+      if (get('sparse_infill_density')) already.push(`Sparse infill: ${get('sparse_infill_density')} ${get('sparse_infill_pattern') || ''}`.trim());
+      if (!changes.some(c => c.setting === 'Top shell layers') && get('top_shell_layers'))
+        already.push(`Top shell layers: ${get('top_shell_layers')}`);
+    }
+    flow.changes = changes;
+    flow.alreadyRight = [...new Set(already)];
+    flow.title = a.printType || (p && (p.objectName || p.fileName)) || 'Print setup';
+    flow.filamentSummary = filamentName || flow.projectFilaments.map(f => f.type).filter(Boolean).join(' + ');
+  }
+
+  const GENERIC_GROUPS = { Quality: 'Quality', Strength: 'Strength', Support: 'Supports', Speed: 'Speed', Filament: 'Filament', Preview: 'Preview / mapping', Others: 'Other' };
+  const groupLabel = tab => caps().bambu ? tab + ' tab' : (GENERIC_GROUPS[tab] || tab);
+  function changesByTab(changes) {
+    const order = ['Quality', 'Strength', 'Support', 'Speed', 'Filament', 'Preview', 'Others'];
+    const groups = {};
+    for (const c of changes) (groups[c.tab] = groups[c.tab] || []).push(c);
+    return order.filter(t => groups[t]).concat(Object.keys(groups).filter(t => !order.includes(t)))
+      .map(t => ({ tab: t, items: groups[t] }));
+  }
+
+  function settingsText(setup) {
+    let out = `${setup.title}\n${state.settings.printerLabel} · ${state.settings.nozzle} ${state.settings.nozzleType} · ${state.settings.plate}\n`;
+    for (const g of changesByTab(setup.changes)) {
+      out += `\n${groupLabel(g.tab)}:\n`;
+      for (const c of g.items) out += `- ${c.setting}: ${c.from ? c.from + ' -> ' : ''}${c.to}\n`;
+    }
+    if (setup.alreadyRight && setup.alreadyRight.length) out += `\nAlready right — no change needed:\n` + setup.alreadyRight.map(x => `- ${x}`).join('\n') + '\n';
+    return out;
+  }
+
+  function renderResults() {
+    const slotHtml = !caps().bambu ? '' : flow.slots ? `
+      <div class="card"><span class="tag">LIVE SLOTS</span>
+        <div class="slotgrid">${flow.slots.map(s => `
+          <div class="slot"><div class="lab">${esc(s.label)}</div>
+          <div class="meta">${s.empty ? 'Empty' : `${s.colour ? `<span class="swatch" style="background:${esc(s.colour)}"></span>` : ''}${esc(s.type)} ${esc(s.colour)}${s.remain != null ? `<br>${s.remain}% remaining` : ''}`}</div></div>`).join('')}
+        </div></div>`
+      : `<div class="card warn"><span class="tag warn">PRINTER</span><div class="small" style="margin-top:7px">Live slot check unavailable: ${esc(flow.slotsError || 'unknown')}. Continuing without it — check slot/nozzle mapping yourself before printing.</div></div>`;
+    shell(`
+      <h2>${esc(flow.title)}</h2>
+      <p class="sub">${esc(flow.filamentSummary || '')}</p>
+      ${flow.warnings.map(w => `<div class="card bad"><span class="tag bad">MAPPING WARNING</span><div class="small" style="margin-top:7px">${esc(w)}</div></div>`).join('')}
+      ${slotHtml}
+      ${flow.geoFlags && flow.geoFlags.length ? flow.geoFlags.map(f => `<div class="card warn"><span class="tag warn">GEOMETRY</span><div class="small" style="margin-top:7px">${esc(f.text)}</div></div>`).join('') : ''}
+      <h2>Your changes</h2>
+      <p class="sub">${caps().bambu ? 'Grouped by Bambu Studio tab' : 'Grouped by setting type'}</p>
+      ${flow.changes.length ? changesByTab(flow.changes).map(g => `
+        <div class="card"><span class="tag">${esc((caps().bambu ? g.tab : (GENERIC_GROUPS[g.tab] || g.tab)).toUpperCase())}</span>
+        ${g.items.map(c => `<div class="row"><span>${esc(c.setting)}</span><span class="v">${c.from ? `<span class="muted">${esc(c.from)} →</span> ` : ''}${esc(c.to)}</span></div>`).join('')}
+        </div>`).join('')
+        : '<div class="card">No changes needed from your answers.</div>'}
+      ${flow.alreadyRight.length ? `<div class="card"><b>Already right — no change needed</b>
+        <div class="muted small" style="margin-top:6px">${flow.alreadyRight.map(esc).join(' · ')}</div></div>` : ''}
+      ${flow.converted ? '<button class="btn" id="dlConverted2">Download converted 3MF</button>' : ''}
+      <div class="btnrow">
+        <button class="btn" id="copyBtn">Copy settings</button>
+        <button class="btn primary" id="saveBtn">${flow.savedId ? 'Saved' : 'Save setup'}</button>
+      </div>
+      <button class="btn" id="presetFromBtn">Save as new preset</button>
+      <div id="presetForm"></div>
+      <button class="btn" id="doneBtn">Done</button>
+    `);
+    const dl = document.getElementById('dlConverted2');
+    if (dl) dl.onclick = () => downloadBlob(flow.converted, flow.parsed.fileName.replace(/\.3mf$/i, '') + '-' + state.settings.printerModel.replace(/^Bambu Lab /, '').replace(/\s+/g, '') + '.3mf');
+    document.getElementById('copyBtn').onclick = async () => {
+      try { await navigator.clipboard.writeText(settingsText(flow)); toast('Settings copied'); }
+      catch (e) { toast('Copy failed on this device'); }
+    };
+    document.getElementById('saveBtn').onclick = () => { saveSetup(); render(); };
+    document.getElementById('presetFromBtn').onclick = () => {
+      document.getElementById('presetForm').innerHTML = `
+        <div class="card"><label class="f">Preset name</label>
+        <input type="text" id="newPresetName" placeholder="e.g. Tool Case Insert - Fast">
+        <button class="btn primary" id="createPreset">Create preset (ongoing)</button></div>`;
+      document.getElementById('createPreset').onclick = () => {
+        const name = document.getElementById('newPresetName').value.trim();
+        if (!name) return toast('Give the preset a name');
+        const setupId = saveSetup();
+        const preset = { id: uid(), name, kind: 'process', filament: flow.filamentSummary || '', printer: state.settings.printerModel,
+          date: new Date().toISOString().slice(0, 10), status: 'ongoing', flowRatio: '', kFactor: '', notes: '',
+          changes: flow.changes.map(c => ({ ...c })), linkedSetups: [setupId] };
+        state.presets.unshift(preset);
+        const setup = state.history.find(s => s.id === setupId);
+        if (setup) setup.presetId = preset.id;
+        save(); toast('Preset created — status: ongoing'); render();
+      };
+    };
+    document.getElementById('doneBtn').onclick = () => { flow = null; screen = 'home'; render(); };
+  }
+
+  function saveSetup() {
+    if (flow.savedId) return flow.savedId;
+    const setup = {
+      id: uid(), title: flow.title, printType: flow.answers.printType || '',
+      date: new Date().toISOString().slice(0, 10),
+      fileName: flow.parsed ? flow.parsed.fileName : '',
+      filamentSummary: flow.filamentSummary, answers: { ...flow.answers },
+      changes: flow.changes.map(c => ({ ...c })), alreadyRight: [...flow.alreadyRight],
+      warnings: [...flow.warnings], outcome: null, failureReason: '', failureNote: '', presetId: null
+    };
+    state.history.unshift(setup);
+    flow.savedId = setup.id;
+    save();
+    toast('Setup saved to History');
+    return setup.id;
+  }
+
+  // ---------- History / setup detail ----------
+  function renderHistory() {
+    shell(`<h2>History</h2><p class="sub">Saved setups. Mark outcomes so reprints learn from them.</p>
+      ${state.history.length ? state.history.map(setupCard).join('') : '<div class="card muted">No saved setups yet.</div>'}`);
+    bindSetupCards();
+  }
+
+  function renderSetup() {
+    const s = state.history.find(x => x.id === viewingSetupId);
+    if (!s) { screen = 'history'; return render(); }
+    shell(`
+      <h2>${esc(s.title)}</h2>
+      <p class="sub">${esc(s.date)} · ${esc(s.filamentSummary || '')}${s.fileName ? ' · ' + esc(s.fileName) : ''}</p>
+      <div>${outcomeTag(s)}</div>
+      ${s.warnings && s.warnings.length ? s.warnings.map(w => `<div class="card bad"><span class="tag bad">MAPPING WARNING</span><div class="small" style="margin-top:7px">${esc(w)}</div></div>`).join('') : ''}
+      ${changesByTab(s.changes).map(g => `<div class="card"><span class="tag">${esc((caps().bambu ? g.tab : (GENERIC_GROUPS[g.tab] || g.tab)).toUpperCase())}</span>
+        ${g.items.map(c => `<div class="row"><span>${esc(c.setting)}</span><span class="v">${c.from ? `<span class="muted">${esc(c.from)} →</span> ` : ''}${esc(c.to)}</span></div>`).join('')}</div>`).join('')}
+      ${s.alreadyRight && s.alreadyRight.length ? `<div class="card"><b>Already right — no change needed</b><div class="muted small" style="margin-top:6px">${s.alreadyRight.map(esc).join(' · ')}</div></div>` : ''}
+      <h2>How did it print?</h2>
+      <div class="btnrow">
+        <button class="btn" id="markSuccess">Successful</button>
+        <button class="btn" id="markFailed">Failed</button>
+      </div>
+      <div id="failForm">${s.outcome === 'failed' ? failFormHtml(s) : ''}</div>
+      <button class="btn" id="copySetup">Copy settings</button>
+      <button class="btn" id="reprintBtn">Reprint with learning applied</button>
+      <button class="btn" id="deleteSetup">Delete setup</button>
+    `);
+    const setOutcome = outcome => {
+      s.outcome = outcome;
+      if (s.presetId) {
+        const preset = state.presets.find(p => p.id === s.presetId);
+        if (preset) preset.status = outcome === 'success' ? 'proven' : 'failed';
+      }
+      save(); render();
+    };
+    document.getElementById('markSuccess').onclick = () => setOutcome('success');
+    document.getElementById('markFailed').onclick = () => {
+      s.outcome = 'failed'; save();
+      document.getElementById('failForm').innerHTML = failFormHtml(s);
+      bindFailForm(s);
+    };
+    if (s.outcome === 'failed') bindFailForm(s);
+    document.getElementById('copySetup').onclick = async () => {
+      try { await navigator.clipboard.writeText(settingsText(s)); toast('Settings copied'); } catch (e) { toast('Copy failed'); }
+    };
+    document.getElementById('reprintBtn').onclick = () => {
+      flow = { parsed: null, step: 'results', answers: { ...s.answers, past: 'adjust' }, warnings: [], slots: null,
+        slotsError: caps().bambu ? 'Reprint from saved setup — live check runs on a new upload flow.' : null, changes: [], alreadyRight: [],
+        converted: null, projectFilaments: [], pastSetup: s, pastChecked: true, savedId: null, geoFlags: [] };
+      buildResults();
+      screen = 'flow'; render();
+    };
+    document.getElementById('deleteSetup').onclick = () => {
+      state.history = state.history.filter(x => x.id !== s.id);
+      save(); screen = 'history'; render();
+    };
+  }
+
+  function failFormHtml(s) {
+    return `<div class="card"><label class="f">What happened?</label>
+      <select id="failReason">${Object.keys(FAILURE_FIXES).map(r => `<option ${s.failureReason === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>
+      <label class="f">Notes</label>
+      <textarea id="failNote" placeholder="What you saw">${esc(s.failureNote || '')}</textarea>
+      <button class="btn primary" id="saveFail">Save failure info</button>
+      <div class="muted small" style="margin-top:8px">This directly changes reprint recommendations for this print type.</div></div>`;
+  }
+  function bindFailForm(s) {
+    const b = document.getElementById('saveFail');
+    if (!b) return;
+    b.onclick = () => {
+      s.failureReason = document.getElementById('failReason').value;
+      s.failureNote = document.getElementById('failNote').value.trim();
+      if (s.presetId) {
+        const preset = state.presets.find(p => p.id === s.presetId);
+        if (preset) preset.status = 'failed';
+      }
+      save(); toast('Failure recorded'); render();
+    };
+  }
+
+  // ---------- Presets ----------
+  function statusTag(st) {
+    return st === 'proven' ? '<span class="tag good">PROVEN</span>'
+      : st === 'failed' ? '<span class="tag bad">FAILED</span>'
+      : '<span class="tag warn">ONGOING</span>';
+  }
+  function renderPresets() {
+    shell(`
+      <h2>Presets</h2>
+      <p class="sub">Ongoing new presets and calibrated presets. Status updates from print outcomes.</p>
+      ${state.presets.map(p => `
+        <div class="card listitem" data-preset="${p.id}">
+          <div class="flexbetween"><div style="font-weight:750">${esc(p.name)}</div>${statusTag(p.status)}</div>
+          <div class="muted small" style="margin-top:5px">${esc(p.filament || '')} · ${esc(p.printer || '')} · ${esc(p.date || '')}${p.linkedSetups && p.linkedSetups.length ? ` · ${p.linkedSetups.length} linked setup(s)` : ''}</div>
+        </div>`).join('')}
+      <button class="btn primary" id="addPreset">Add preset</button>
+      <button class="btn" id="importPreset">Import preset file (.json)</button>
+      <h2>Filament types</h2>
+      ${state.filaments.map(f => `
+        <div class="card listitem" data-filament="${f.id}">
+          <div class="flexbetween"><div style="font-weight:700">${esc(f.name)}</div><span class="muted small">${esc(f.material)}</span></div>
+        </div>`).join('')}
+      <button class="btn" id="addFilament">Add filament type</button>
+    `);
+    $app.querySelectorAll('[data-preset]').forEach(c => c.onclick = () => { editingPresetId = c.dataset.preset; screen = 'presetEdit'; render(); });
+    $app.querySelectorAll('[data-filament]').forEach(c => c.onclick = () => { editingFilamentId = c.dataset.filament; screen = 'filamentEdit'; render(); });
+    document.getElementById('addPreset').onclick = () => {
+      const p = { id: uid(), name: '', kind: 'filament', filament: '', printer: state.settings.printerModel,
+        date: new Date().toISOString().slice(0, 10), status: 'ongoing', flowRatio: '', kFactor: '', notes: '', changes: [], linkedSetups: [] };
+      state.presets.unshift(p); save();
+      editingPresetId = p.id; screen = 'presetEdit'; render();
+    };
+    document.getElementById('importPreset').onclick = () => document.getElementById('presetInput').click();
+    document.getElementById('addFilament').onclick = () => {
+      const f = { id: uid(), name: '', material: 'PLA' };
+      state.filaments.push(f); save();
+      editingFilamentId = f.id; screen = 'filamentEdit'; render();
+    };
+  }
+
+  function renderPresetEdit() {
+    const p = state.presets.find(x => x.id === editingPresetId);
+    if (!p) { screen = 'presets'; return render(); }
+    shell(`
+      <h2>Preset</h2>
+      <div>${statusTag(p.status)}</div>
+      <label class="f">Name</label><input type="text" id="pName" value="${esc(p.name)}">
+      <label class="f">Kind</label>
+      <select id="pKind"><option value="filament" ${p.kind === 'filament' ? 'selected' : ''}>Filament</option><option value="process" ${p.kind === 'process' ? 'selected' : ''}>Process</option></select>
+      <label class="f">Filament</label><input type="text" id="pFilament" value="${esc(p.filament)}">
+      <label class="f">Printer</label><input type="text" id="pPrinter" value="${esc(p.printer)}">
+      <label class="f">Status</label>
+      <select id="pStatus">${['ongoing', 'proven', 'failed'].map(s => `<option ${p.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
+      <label class="f">Flow ratio</label><input type="text" id="pFlow" value="${esc(p.flowRatio)}">
+      <label class="f">K factor</label><input type="text" id="pK" value="${esc(p.kFactor)}">
+      <label class="f">Notes</label><textarea id="pNotes">${esc(p.notes)}</textarea>
+      ${p.changes && p.changes.length ? `<h2>Changes</h2>` + changesByTab(p.changes).map(g => `
+        <div class="card"><span class="tag">${esc((caps().bambu ? g.tab : (GENERIC_GROUPS[g.tab] || g.tab)).toUpperCase())}</span>
+        ${g.items.map(c => `<div class="row"><span>${esc(c.setting)}</span><span class="v">${c.from ? `<span class="muted">${esc(c.from)} →</span> ` : ''}${esc(c.to)}</span></div>`).join('')}</div>`).join('') : ''}
+      ${p.linkedSetups && p.linkedSetups.length ? `<p class="muted small" style="margin-top:12px">Linked setups: ${p.linkedSetups.map(id => { const s = state.history.find(x => x.id === id); return s ? esc(s.title) + (s.outcome ? ' (' + s.outcome + ')' : '') : 'deleted'; }).join(', ')}</p>` : ''}
+      <button class="btn primary" id="savePreset">Save</button>
+      <button class="btn" id="exportPreset">Export preset file (.json)</button>
+      <button class="btn" id="deletePreset">Delete preset</button>
+      <button class="btn" id="backPresets">Back</button>
+    `);
+    const collect = () => {
+      p.name = document.getElementById('pName').value.trim();
+      p.kind = document.getElementById('pKind').value;
+      p.filament = document.getElementById('pFilament').value.trim();
+      p.printer = document.getElementById('pPrinter').value.trim();
+      p.status = document.getElementById('pStatus').value;
+      p.flowRatio = document.getElementById('pFlow').value.trim();
+      p.kFactor = document.getElementById('pK').value.trim();
+      p.notes = document.getElementById('pNotes').value.trim();
+    };
+    document.getElementById('savePreset').onclick = () => { collect(); save(); toast('Preset saved'); screen = 'presets'; render(); };
+    document.getElementById('exportPreset').onclick = () => {
+      collect(); save();
+      // Bambu Studio-style filament preset JSON (importable via Studio's
+      // import configs), plus app fields under _spoolTheBeans.
+      const out = {
+        type: p.kind === 'process' ? 'process' : 'filament',
+        name: p.name, from: 'User',
+        filament_settings_id: [p.name],
+        filament_flow_ratio: p.flowRatio ? [p.flowRatio] : undefined,
+        pressure_advance: p.kFactor ? [p.kFactor] : undefined,
+        compatible_printers: [p.printer],
+        _spoolTheBeans: { filament: p.filament, status: p.status, date: p.date, notes: p.notes, changes: p.changes }
+      };
+      downloadBlob(new Blob([JSON.stringify(out, null, 4)], { type: 'application/json' }),
+        (p.name || 'preset').replace(/[^\w\- ]+/g, '') + '.json');
+    };
+    document.getElementById('deletePreset').onclick = () => {
+      state.presets = state.presets.filter(x => x.id !== p.id);
+      save(); screen = 'presets'; render();
+    };
+    document.getElementById('backPresets').onclick = () => { screen = 'presets'; render(); };
+  }
+
+  async function importPresetFile(file) {
+    try {
+      const data = JSON.parse(await file.text());
+      const stb = data._spoolTheBeans || {};
+      const p = {
+        id: uid(), name: data.name || file.name.replace(/\.json$/i, ''),
+        kind: data.type === 'process' ? 'process' : 'filament',
+        filament: stb.filament || '', printer: (data.compatible_printers || [state.settings.printerModel])[0],
+        date: stb.date || new Date().toISOString().slice(0, 10),
+        status: stb.status || 'ongoing',
+        flowRatio: (data.filament_flow_ratio || [''])[0] || '',
+        kFactor: (data.pressure_advance || [''])[0] || '',
+        notes: stb.notes || '', changes: stb.changes || [], linkedSetups: []
+      };
+      state.presets.unshift(p); save();
+      toast('Preset imported: ' + p.name);
+      screen = 'presets'; render();
+    } catch (e) { toast('Could not import preset: ' + e.message); }
+  }
+
+  function renderFilamentEdit() {
+    const f = state.filaments.find(x => x.id === editingFilamentId);
+    if (!f) { screen = 'presets'; return render(); }
+    shell(`
+      <h2>Filament type</h2>
+      <label class="f">Name</label><input type="text" id="fName" value="${esc(f.name)}">
+      <label class="f">Material</label><input type="text" id="fMaterial" value="${esc(f.material)}">
+      <button class="btn primary" id="saveFilament">Save</button>
+      <button class="btn" id="deleteFilament">Delete</button>
+      <button class="btn" id="backPresets">Back</button>
+    `);
+    document.getElementById('saveFilament').onclick = () => {
+      f.name = document.getElementById('fName').value.trim();
+      f.material = document.getElementById('fMaterial').value.trim();
+      save(); screen = 'presets'; render();
+    };
+    document.getElementById('deleteFilament').onclick = () => {
+      state.filaments = state.filaments.filter(x => x.id !== f.id);
+      save(); screen = 'presets'; render();
+    };
+    document.getElementById('backPresets').onclick = () => { screen = 'presets'; render(); };
+  }
+
+
+  // ---------- Printer picker ----------
+  function pickPrinter(entry) {
+    const s = state.settings;
+    s.printerPicked = true;
+    s.printerId = entry.id;
+    s.printerModel = entry.model;
+    s.printerLabel = entry.label || entry.model;
+    s.printerFeatures = { bambu: !!entry.bambu, ams: !!entry.ams, dual: !!entry.dual };
+    if (entry.volume) s.buildVolume = { x: entry.volume[0], y: entry.volume[1], z: entry.volume[2] };
+    if (entry.bambu) {
+      if (!s.plate) { s.plate = 'Textured PEI'; s.plateConfig = 'Textured PEI Plate'; }
+      if (!s.nozzleType) s.nozzleType = 'Standard';
+    } else {
+      s.plate = ''; s.plateConfig = ''; s.nozzleType = '';
+      s.printerIp = ''; s.printerSerial = ''; s.printerAccessCode = '';
+    }
+    save();
+    screen = pickerReturn;
+    pickerReturn = 'home';
+    render();
+  }
+
+  function renderPrinterPicker() {
+    const q = pickerQuery.trim().toLowerCase();
+    const list = STBPrinters.PRINTERS.filter(x => !q || x.model.toLowerCase().includes(q));
+    const brands = [...new Set(list.map(x => x.brand))];
+    const firstRun = !state.settings.printerPicked;
+    $app.innerHTML = `
+      <header class="top"><div class="logo">Spool the Beans<span>!</span></div></header>
+      <h1>${firstRun ? 'Pick your printer' : 'Change printer'}</h1>
+      <p class="sub">${firstRun ? 'First time here — choose your 3D printer. Everything else adapts to it only where it matters.' : 'Pick a different printer. Your history and presets stay.'}</p>
+      <input type="text" id="pickerSearch" placeholder="Search printers…" value="${esc(pickerQuery)}" style="margin-top:14px">
+      ${brands.map(brand => `<h2>${esc(brand)}</h2>` + list.filter(x => x.brand === brand).map(x => `
+        <button class="opt" data-printer="${x.id}">${esc(x.model)}
+          <small>${x.volume ? x.volume.join(' × ') + ' mm' : ''}${x.dual ? ' · dual nozzle' : ''}${x.ams ? ' · AMS' : ''}${state.settings.printerId === x.id ? ' · current' : ''}</small>
+        </button>`).join('')).join('')}
+      ${list.length ? '' : '<div class="card muted">No printers match that search.</div>'}
+      <h2>Other / custom</h2>
+      <div class="card">
+        <label class="f">Printer name</label><input type="text" id="customName" placeholder="e.g. My custom CoreXY">
+        <label class="f">Build volume X × Y × Z (mm)</label>
+        <div style="display:flex;gap:8px">
+          <input type="number" id="customX" value="220"><input type="number" id="customY" value="220"><input type="number" id="customZ" value="250">
+        </div>
+        <label class="f"><input type="checkbox" id="customDual" style="width:auto"> Dual nozzle</label>
+        <button class="btn primary" id="customPick">Use this printer</button>
+      </div>
+      ${firstRun ? '' : '<button class="btn" id="pickerCancel">Cancel</button>'}
+    `;
+    const search = document.getElementById('pickerSearch');
+    search.oninput = () => {
+      pickerQuery = search.value;
+      const pos = search.selectionStart;
+      renderPrinterPicker();
+      const again = document.getElementById('pickerSearch');
+      again.focus(); again.setSelectionRange(pos, pos);
+    };
+    $app.querySelectorAll('[data-printer]').forEach(b => b.onclick = () =>
+      pickPrinter(STBPrinters.PRINTERS.find(x => x.id === b.dataset.printer)));
+    document.getElementById('customPick').onclick = () => {
+      const name = document.getElementById('customName').value.trim();
+      if (!name) return toast('Give your printer a name');
+      pickPrinter({
+        id: 'custom', model: name, label: name,
+        volume: [+document.getElementById('customX').value || 220,
+                 +document.getElementById('customY').value || 220,
+                 +document.getElementById('customZ').value || 250],
+        bambu: false, ams: false, dual: document.getElementById('customDual').checked
+      });
+    };
+    const cancel = document.getElementById('pickerCancel');
+    if (cancel) cancel.onclick = () => { screen = pickerReturn; pickerReturn = 'home'; render(); };
+    window.scrollTo(0, 0);
+  }
+
+  // ---------- Settings ----------
+  function renderSettings() {
+    const s = state.settings;
+    shell(`
+      <h2>Settings</h2>
+      <label class="f">Printer (saved preset)</label><input type="text" id="sLabel" value="${esc(s.printerLabel)}">
+      <label class="f">Printer model${caps().bambu ? ' (as in 3MF files)' : ''}</label><input type="text" id="sModel" value="${esc(s.printerModel)}">
+      <button class="btn" id="changePrinter">Change printer</button>
+      <label class="f">Nozzle size</label><input type="text" id="sNozzle" value="${esc(s.nozzle)}">
+      <label class="f">Nozzle type</label><input type="text" id="sNozzleType" value="${esc(s.nozzleType)}">
+      ${caps().bambu ? `<label class="f">Plate</label><input type="text" id="sPlate" value="${esc(s.plate)}">
+      <label class="f">Plate name in Bambu Studio</label><input type="text" id="sPlateConfig" value="${esc(s.plateConfig)}">` : ''}
+      <label class="f">Build volume X × Y × Z (mm)</label>
+      <div style="display:flex;gap:8px">
+        <input type="number" id="sBvX" value="${s.buildVolume.x}">
+        <input type="number" id="sBvY" value="${s.buildVolume.y}">
+        <input type="number" id="sBvZ" value="${s.buildVolume.z}">
+      </div>
+      ${caps().bambu && caps().ams ? `<h2>Printer connection (live slots)</h2>
+      <p class="sub">From the printer screen: network settings show IP and access code; serial is in device info. Read-only.</p>
+      <label class="f">Printer IP</label><input type="text" id="sIp" value="${esc(s.printerIp)}" placeholder="192.168.1.x">
+      <label class="f">Serial number</label><input type="text" id="sSerial" value="${esc(s.printerSerial)}">
+      <label class="f">LAN access code</label><input type="password" id="sCode" value="${esc(s.printerAccessCode)}">
+      <button class="btn" id="testPrinter">Test printer connection</button>
+      <div id="testResult"></div>` : ''}
+      <button class="btn primary" id="saveSettings">Save settings</button>
+      <h2>Version</h2>
+      <div class="card">
+        <div class="row"><span class="k">App version</span><span class="v">${esc(appVersion)}</span></div>
+        <button class="btn" id="checkUpdate">Check for update</button>
+        <div id="updateResult"></div>
+      </div>
+      <h2>Changelog</h2>
+      ${CHANGELOG.map(c => `<div class="card"><b>${esc(c.version)}</b> <span class="muted small">${esc(c.date)}</span>
+        ${c.notes.map(n => `<div class="small" style="margin-top:6px">${esc(n)}</div>`).join('')}</div>`).join('')}
+    `);
+    const collect = () => {
+      s.printerLabel = document.getElementById('sLabel').value.trim();
+      s.printerModel = document.getElementById('sModel').value.trim();
+      s.nozzle = document.getElementById('sNozzle').value.trim();
+      s.nozzleType = document.getElementById('sNozzleType').value.trim();
+      const plateEl = document.getElementById('sPlate');
+      if (plateEl) s.plate = plateEl.value.trim();
+      const plateCfgEl = document.getElementById('sPlateConfig');
+      if (plateCfgEl) s.plateConfig = plateCfgEl.value.trim();
+      s.buildVolume = { x: +document.getElementById('sBvX').value || 256, y: +document.getElementById('sBvY').value || 256, z: +document.getElementById('sBvZ').value || 256 };
+      const ipEl = document.getElementById('sIp');
+      if (ipEl) {
+        s.printerIp = ipEl.value.trim();
+        s.printerSerial = document.getElementById('sSerial').value.trim();
+        s.printerAccessCode = document.getElementById('sCode').value.trim();
+      }
+    };
+    document.getElementById('saveSettings').onclick = () => { collect(); save(); toast('Settings saved'); render(); };
+    document.getElementById('changePrinter').onclick = () => {
+      collect(); save(); pickerReturn = 'settings'; pickerQuery = ''; screen = 'printerPicker'; render();
+    };
+    const testBtn = document.getElementById('testPrinter');
+    if (testBtn) testBtn.onclick = async () => {
+      collect(); save();
+      const el = document.getElementById('testResult');
+      el.innerHTML = '<div class="card muted">Connecting…</div>';
+      const res = await STBPrinter.readSlots(state.settings);
+      el.innerHTML = res.ok
+        ? `<div class="card"><span class="tag good">CONNECTED</span><div class="small" style="margin-top:7px">${res.slots.map(x => `${esc(x.label)}: ${x.empty ? 'empty' : esc(x.type) + ' ' + esc(x.colour)}`).join('<br>')}</div></div>`
+        : `<div class="card bad"><span class="tag bad">FAILED</span><div class="small" style="margin-top:7px">${esc(res.reason)}</div></div>`;
+    };
+    document.getElementById('checkUpdate').onclick = () => checkForUpdate(true);
+  }
+
+  // ---------- Update check ----------
+  function versionParts(v) { return String(v).replace(/^v/, '').split('.').map(n => parseInt(n, 10) || 0); }
+  function isNewer(a, b) {
+    const pa = versionParts(a), pb = versionParts(b);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+    }
+    return false;
+  }
+  async function checkForUpdate(manual) {
+    try {
+      const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
+      if (!res.ok) throw new Error('GitHub returned ' + res.status);
+      const rel = await res.json();
+      const latest = (rel.tag_name || '').replace(/^v/, '');
+      const apk = (rel.assets || []).find(a => /\.apk$/i.test(a.name));
+      if (latest && isNewer(latest, appVersion) && apk) {
+        const html = `<div class="card"><span class="tag">UPDATE</span>
+          <div class="small" style="margin-top:7px">Version ${esc(latest)} is available (you have ${esc(appVersion)}).</div>
+          <a href="${esc(apk.browser_download_url)}" style="text-decoration:none"><button class="btn primary">Download &amp; install update</button></a>
+          <div class="muted small" style="margin-top:6px">Android will ask you to confirm the install once.</div></div>`;
+        const slot = document.getElementById('updateResult');
+        if (slot) slot.innerHTML = html;
+        else {
+          const banner = document.createElement('div');
+          banner.innerHTML = html;
+          banner.style.cssText = 'position:fixed;left:12px;right:12px;bottom:96px;z-index:60;max-width:536px;margin:0 auto';
+          document.body.appendChild(banner);
+          setTimeout(() => banner.remove(), 20000);
+        }
+      } else if (manual) {
+        const slot = document.getElementById('updateResult');
+        if (slot) slot.innerHTML = `<div class="card muted">You're on the latest version (${esc(appVersion)}).</div>`;
+      }
+    } catch (e) {
+      if (manual) {
+        const slot = document.getElementById('updateResult');
+        if (slot) slot.innerHTML = `<div class="card warn">Update check failed: ${esc(e.message)}</div>`;
+      }
+    }
+  }
+
+  function render() {
+    if (!state.settings.printerPicked) return renderPrinterPicker();
+    if (screen === 'printerPicker') renderPrinterPicker();
+    else if (screen === 'home') renderHome();
+    else if (screen === 'flow') renderFlow();
+    else if (screen === 'history') renderHistory();
+    else if (screen === 'setup') renderSetup();
+    else if (screen === 'presets') renderPresets();
+    else if (screen === 'presetEdit') renderPresetEdit();
+    else if (screen === 'filamentEdit') renderFilamentEdit();
+    else if (screen === 'settings') renderSettings();
+    window.scrollTo(0, 0);
+  }
+
+  document.getElementById('fileInput').addEventListener('change', e => {
+    if (e.target.files[0]) handleFile(e.target.files[0]);
+    e.target.value = '';
+  });
+  document.getElementById('presetInput').addEventListener('change', e => {
+    if (e.target.files[0]) importPresetFile(e.target.files[0]);
+    e.target.value = '';
+  });
+
+  fetch('version.json').then(r => r.ok ? r.json() : null)
+    .then(v => { if (v && v.version) appVersion = v.version; })
+    .catch(() => {})
+    .finally(() => { render(); checkForUpdate(false); });
+})();
