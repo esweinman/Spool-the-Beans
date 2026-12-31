@@ -12,4 +12,3 @@ keystore.base64.txt
 # and the Gradle wrapper jar. See README "Text-only repo".
 android/app/src/main/res/drawable*/splash.png
 android/app/src/main/res/mipmap*/ic_launcher*.png
-android/gradle/wrapper/gradle-wrapper.jar

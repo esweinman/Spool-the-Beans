@@ -33,30 +33,12 @@ jobs:
           java-version: 17
           cache: gradle
 
-      # The repo is text-only: icon/splash PNGs and the Gradle wrapper jar
-      # are generated here instead of being committed.
+      # Icon/splash PNGs are generated here instead of being committed.
+      # The Gradle wrapper jar is committed (faster than regenerating it).
       - name: Generate icon and splash PNGs
         run: |
           python3 -c "import PIL" 2>/dev/null || python3 -m pip install --quiet Pillow
           python3 scripts/generate_assets.py
-
-      - name: Set up Gradle (to regenerate the wrapper jar)
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.2.1'
-
-      - name: Generate Gradle wrapper jar
-        run: |
-          # Generate in an empty dir so the Android project isn't configured
-          # by the system Gradle; only the wrapper jar is needed (gradlew,
-          # gradlew.bat and gradle-wrapper.properties are committed).
-          # Version/distribution match android/gradle/wrapper/gradle-wrapper.properties.
-          mkdir -p "$RUNNER_TEMP/wrapper-gen"
-          cd "$RUNNER_TEMP/wrapper-gen"
-          touch settings.gradle
-          gradle wrapper --gradle-version 8.2.1 --distribution-type bin
-          cp gradle/wrapper/gradle-wrapper.jar \
-            "$GITHUB_WORKSPACE/android/gradle/wrapper/gradle-wrapper.jar"
 
       - name: Compute version
         id: ver
