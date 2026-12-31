@@ -80,6 +80,7 @@ public class CameraPlugin extends Plugin {
             RtspMediaSource source = new RtspMediaSource.Factory()
                     .setSocketFactory(trustAllFactory())
                     .setForceUseRtpTcp(true)
+                    .setTimeoutMs(30000)
                     .createMediaSource(MediaItem.fromUri(playUrl));
             player.setMediaSource(source);
             player.addListener(new Player.Listener() {
