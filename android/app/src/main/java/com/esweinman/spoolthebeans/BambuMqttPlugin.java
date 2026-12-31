@@ -49,6 +49,8 @@ public class BambuMqttPlugin extends Plugin {
             call.reject("Printer IP, serial, and access code are required");
             return;
         }
+        getContext().getSharedPreferences("printwatch", android.content.Context.MODE_PRIVATE)
+            .edit().putString("ip", ip).putString("serial", serial).putString("code", accessCode).apply();
         new Thread(() -> {
             MqttClient client = null;
             try {
@@ -119,7 +121,7 @@ public class BambuMqttPlugin extends Plugin {
         }).start();
     }
 
-    private SSLSocketFactory trustAllSocketFactory() throws Exception {
+    static SSLSocketFactory trustAllSocketFactory() throws Exception {
         TrustManager[] trustAll = new TrustManager[]{new X509TrustManager() {
             public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
             public void checkClientTrusted(X509Certificate[] certs, String authType) {}

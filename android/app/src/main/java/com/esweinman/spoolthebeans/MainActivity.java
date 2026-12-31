@@ -33,6 +33,11 @@ public class MainActivity extends BridgeActivity {
                 .build();
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
                 "update-check", ExistingPeriodicWorkPolicy.UPDATE, req);
+        PeriodicWorkRequest printReq = new PeriodicWorkRequest.Builder(PrintWatchWorker.class, 15, TimeUnit.MINUTES)
+                .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build();
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+                "print-watch", ExistingPeriodicWorkPolicy.UPDATE, printReq);
         WorkManager.getInstance(this).enqueue(new OneTimeWorkRequest.Builder(UpdateCheckWorker.class)
                 .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build());
