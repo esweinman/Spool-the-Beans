@@ -103,12 +103,14 @@
       const items = [...mainText.matchAll(/<item objectid="(\d+)"[^>]*(?:transform="([^"]*)")?/g)]
         .map(i => ({ objectid: i[1], t: parseT(i[2]) }));
       const msData = await zip.extract('Metadata/model_settings.config');
-      const subtype = {};
+      const subtype = {}; const objNames = {};
       if (msData) {
         const ms = dec.decode(msData);
-        for (const om of ms.matchAll(/<object id="(\d+)"[^>]*>([\s\S]*?)<\/object>/g))
+        for (const om of ms.matchAll(/<object id="(\d+)"[^>]*>([\s\S]*?)<\/object>/g)) {
+          const nm = om[2].match(/<metadata key="name" value="([^"]*)"/);
+          if (nm) objNames[om[1]] = nm[1];
           for (const pm of om[2].matchAll(/<part id="(\d+)" subtype="([^"]*)"/g))
-            subtype[om[1] + ':' + pm[1]] = pm[2];
+            subtype[om[1] + ':' + pm[1]] = pm[2]; }
       }
       const paintCache = {};
       const decodePaint = pc => {
@@ -139,9 +141,10 @@
         return paintCache[pc];
       };
       const fileCache = {};
-      const tris = [], colors = [];
+      const tris = [], colors = []; const objectMeshes = [];
       const MAX_TRIS = 320000;
       for (const item of items) {
+        const itemStart = colors.length;
         const comps = compMap[item.objectid] || [];
         for (const comp of comps) {
           const st = subtype[item.objectid + ':' + comp.objectid];
@@ -174,8 +177,12 @@
             if (colors.length >= MAX_TRIS) break;
           }
         }
+        if (colors.length > itemStart)
+          objectMeshes.push({ name: objNames[item.objectid] || ('Object ' + (objectMeshes.length + 1)),
+            mesh: tris.slice(itemStart * 3), colors: colors.slice(itemStart) });
       }
       if (tris.length) out.plateMeshes.push({ mesh: tris, colors });
+      out.objectMeshes = objectMeshes;
     } catch (e) { out.plateMeshes = []; }
     if (out.plateMeshes.length) {
       out.mesh = out.plateMeshes[0].mesh;

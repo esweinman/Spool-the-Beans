@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.44';
+  const APP_VERSION_FALLBACK = '1.9.45';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -393,6 +393,9 @@
     let ax = 0.9, ay = 0.7, zoom = 1;
     const draw = () => renderSTL(cv, mesh, ax, ay, zoom);
     draw();
+    modal.querySelectorAll('[data-obj]').forEach(b => b.onclick = () => {
+      pm = objs[+b.dataset.obj]; ax = 0.9; ay = 0.7; zoom = 1; draw();
+    });
     const pointers = new Map();
     let lastPinch = 0;
     cv.addEventListener('pointerdown', e => { pointers.set(e.pointerId, [e.clientX, e.clientY]); cv.setPointerCapture(e.pointerId); });
@@ -425,11 +428,15 @@
     const plates = parsed && parsed.plates;
     if (!plates || !plates.length) return;
     const idx = Math.min(flow.plateIdx || 0, plates.length - 1);
-    const pm = parsed.plateMeshes && parsed.plateMeshes[Math.min(idx, parsed.plateMeshes.length - 1)];
+    let pm = parsed.plateMeshes && parsed.plateMeshes[Math.min(idx, parsed.plateMeshes.length - 1)];
+    const objs = parsed.objectMeshes || [];
+    if (objs.length > 1) pm = objs[0];
     const modal = document.createElement('div');
     modal.style.cssText = 'position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:14px;overflow:hidden';
     modal.innerHTML = `<div class="card" style="width:100%;max-width:640px;margin:0;background:#141a20">
       <span class="tag">PREVIEW</span>
+      ${objs.length > 1 ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${objs.map((o, i) =>
+        `<button class="btn" data-obj="${i}" style="flex:1;padding:10px">${esc(o.name)}</button>`).join('')}</div>` : ''}
       ${pm ? '<canvas id="viewerCanvas" style="width:100%;height:62vh;display:block;touch-action:none;margin-top:10px"></canvas>'
            : `<div id="viewerWrap" style="overflow:hidden;border-radius:12px;margin-top:10px;touch-action:none">
               <img id="viewerImg" src="${plates[idx].img}" draggable="false" style="width:100%;display:block;transform-origin:center"></div>`}
@@ -448,6 +455,9 @@
       else if (img) img.style.transform = `translate(${tx}px,${ty}px) scale(${zoom})`;
     };
     draw();
+    modal.querySelectorAll('[data-obj]').forEach(b => b.onclick = () => {
+      pm = objs[+b.dataset.obj]; ax = 0.9; ay = 0.7; zoom = 1; draw();
+    });
     const pointers = new Map();
     let lastPinch = 0;
     target.addEventListener('pointerdown', e => { pointers.set(e.pointerId, [e.clientX, e.clientY]); target.setPointerCapture(e.pointerId); });
