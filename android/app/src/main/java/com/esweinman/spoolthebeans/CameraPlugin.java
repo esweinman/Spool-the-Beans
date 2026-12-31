@@ -16,7 +16,9 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-import java.io.IOException;
+import java.io.*;
+import java.net.ServerSocket;
+import java.net.URI;
 import java.net.InetAddress;
 import java.net.Socket;
 import java.security.SecureRandom;
@@ -74,10 +76,10 @@ public class CameraPlugin extends Plugin {
             lp.topMargin = (int) (y * density);
             ViewGroup root = (ViewGroup) getBridge().getWebView().getParent();
             root.addView(playerView, lp);
+            String playUrl = startRelay(url);
             RtspMediaSource source = new RtspMediaSource.Factory()
-                    .setSocketFactory(trustAllFactory())
                     .setForceUseRtpTcp(true)
-                    .createMediaSource(MediaItem.fromUri(url));
+                    .createMediaSource(MediaItem.fromUri(playUrl));
             player.setMediaSource(source);
             player.addListener(new Player.Listener() {
                 @Override
@@ -102,11 +104,111 @@ public class CameraPlugin extends Plugin {
     }
 
     private void stopInternal() {
+        relayRun = false;
+        if (relayServer != null) { try { relayServer.close(); } catch (Exception ignored) {} relayServer = null; }
         if (player != null) { player.stop(); player.release(); player = null; }
         if (playerView != null) {
             ViewGroup parent = (ViewGroup) playerView.getParent();
             if (parent != null) parent.removeView(playerView);
             playerView = null;
         }
+    }
+
+    private ServerSocket relayServer;
+    private volatile boolean relayRun;
+
+    private String startRelay(String url) {
+        try {
+            URI uri = URI.create(url);
+            final String host = uri.getHost();
+            final int port = uri.getPort() > 0 ? uri.getPort() : 322;
+            final String userInfo = uri.getUserInfo() == null ? "" : uri.getUserInfo() + "@";
+            final String path = uri.getPath();
+            relayServer = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
+            int localPort = relayServer.getLocalPort();
+            relayRun = true;
+            new Thread(() -> {
+                while (relayRun) {
+                    try {
+                        Socket client = relayServer.accept();
+                        new Thread(() -> handleRelay(client, host, port)).start();
+                    } catch (IOException e) { break; }
+                }
+            }).start();
+            return "rtsp://" + userInfo + "127.0.0.1:" + localPort + path;
+        } catch (Exception e) {
+            return url;
+        }
+    }
+
+    private void handleRelay(Socket client, String host, int port) {
+        try {
+            SocketFactory f = trustAllFactory();
+            Socket server = f.createSocket(host, port);
+            InputStream cin = client.getInputStream();
+            OutputStream cout = client.getOutputStream();
+            InputStream sin = new BufferedInputStream(server.getInputStream());
+            OutputStream sout = server.getOutputStream();
+            // client -> server raw
+            new Thread(() -> {
+                try {
+                    byte[] buf = new byte[8192]; int n;
+                    while ((n = cin.read(buf)) > 0) { sout.write(buf, 0, n); sout.flush(); }
+                } catch (IOException ignored) {}
+            }).start();
+            // server -> client, fixing SDP i= line
+            while (true) {
+                String headers = readHeaders(sin);
+                if (headers == null) break;
+                int len = 0;
+                for (String line : headers.split("\r\n")) {
+                    if (line.toLowerCase().startsWith("content-length:"))
+                        len = Integer.parseInt(line.substring(15).trim());
+                }
+                if (len > 0 && headers.toLowerCase().contains("application/sdp")) {
+                    byte[] body = new byte[len];
+                    int read = 0;
+                    while (read < len) { int n = sin.read(body, read, len - read); if (n < 0) break; read += n; }
+                    String sdp = new String(body, 0, read, "UTF-8");
+                    sdp = sdp.replaceAll("(?m)^i=.*\r?\n", "");
+                    byte[] fixed = sdp.getBytes("UTF-8");
+                    headers = headers.replaceAll("(?i)Content-Length: \d+", "Content-Length: " + fixed.length);
+                    cout.write(headers.getBytes("UTF-8"));
+                    cout.write(fixed);
+                    cout.flush();
+                } else {
+                    cout.write(headers.getBytes("UTF-8"));
+                    cout.flush();
+                    if (len > 0) {
+                        byte[] body = new byte[len]; int read = 0;
+                        while (read < len) { int n = sin.read(body, read, len - read); if (n < 0) break; read += n; }
+                        cout.write(body, 0, read); cout.flush();
+                    }
+                    if (headers.contains("PLAY") || headers.toLowerCase().contains("session:")) {
+                        // after setup, stream raw interleaved data
+                        byte[] buf = new byte[16384]; int n;
+                        // only go raw once PLAY response seen: detect by Range/RTP-Info
+                        if (headers.toLowerCase().contains("rtp-info")) {
+                            while ((n = sin.read(buf)) > 0) { cout.write(buf, 0, n); cout.flush(); }
+                            break;
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private String readHeaders(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        int matched = 0; int b;
+        byte[] end = {'\r','\n','\r','\n'};
+        while ((b = in.read()) >= 0) {
+            out.write(b);
+            if (b == end[matched]) { matched++; if (matched == 4) break; }
+            else matched = (b == '\r') ? 1 : 0;
+            if (out.size() > 65536) break;
+        }
+        if (out.size() == 0) return null;
+        return out.toString("UTF-8");
     }
 }
