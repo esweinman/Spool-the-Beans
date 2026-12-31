@@ -30,7 +30,7 @@
         trayTar: print.ams ? String(print.ams.tray_tar ?? '') : '',
         progress: { layer: print.layer_num, totalLayers: print.total_layer_num,
                     percent: print.mc_percent, remainingMin: print.mc_remaining_time,
-                    state: print.gcode_state } };
+                    state: print.gcode_state, stage: print.stg_cur } };
     } catch (e) {
       return { ok: false, reason: 'Printer unreachable: ' + (e && e.message ? e.message : e) };
     }

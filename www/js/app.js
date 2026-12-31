@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.34';
+  const APP_VERSION_FALLBACK = '1.9.35';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1229,7 +1229,17 @@
           const rem = pr.remainingMin != null
             ? (pr.remainingMin >= 60 ? Math.floor(pr.remainingMin/60) + 'h ' + (pr.remainingMin%60) + 'm' : pr.remainingMin + 'm')
             : '—';
+          const STAGES = {0:'Idle',1:'Auto bed leveling',2:'Heating heatbed',3:'Sweeping XY mech mode',
+            4:'Changing filament',5:'M400 pause',6:'Paused (filament runout)',7:'Heating nozzle',
+            8:'Calibrating extrusion',9:'Scanning bed surface',10:'Inspecting first layer',
+            11:'Identifying build plate',12:'Calibrating Micro Lidar',13:'Homing toolhead',
+            14:'Cleaning nozzle tip',15:'Checking extruder temperature',16:'Paused (user)',
+            17:'Paused (front cover fell off)',18:'Calibrating Micro Lidar',19:'Calibrating extrusion flow',
+            20:'Paused (nozzle temperature malfunction)',21:'Paused (heatbed temperature malfunction)'};
+          const stageTxt = pr.state === 'RUNNING' && (pr.stage == null || pr.stage === -1 || pr.stage === 255)
+            ? 'Printing' : (STAGES[pr.stage] || (pr.state ? pr.state.charAt(0) + pr.state.slice(1).toLowerCase() : '—'));
           progEl.innerHTML = `<div class="card"><span class="tag">PRINT PROGRESS</span>
+            <div class="row"><span>Stage</span><span class="v">${esc(stageTxt)}</span></div>
             <div class="row"><span>Layer</span><span class="v">${pr.layer ?? '—'} / ${pr.totalLayers ?? '—'}</span></div>
             <div class="row"><span>Complete</span><span class="v">${pr.percent ?? '—'}%</span></div>
             <div class="row"><span>Time left</span><span class="v">${rem}</span></div></div>`;
@@ -1365,7 +1375,7 @@
       : st === 'failed' ? '<span class="tag bad">FAILED</span>'
       : '<span class="tag warn">ONGOING</span>';
   }
-  let editingPresets = false;
+  let editingPresets = null;
   const expandedPresets = new Set();
   function renderPresets() {
     const processPresets = state.presets.filter(p => p.kind === 'process');
@@ -1381,20 +1391,21 @@
           ${(p.changes || []).map(c => `<div class="row"><span>${esc(c.setting)}</span><span class="v">${esc(c.to)}</span></div>`).join('')}
           <div class="btnrow" style="margin-top:10px">
             <button class="btn" data-export-one="${p.id}">Export</button>
-            ${editingPresets ? `<button class="btn" data-delete-preset="${p.id}">Delete</button>` : ''}
+            <button class="btn" data-edit-preset="${p.id}">${editingPresets === p.id ? 'Done' : 'Edit'}</button>
+            ${editingPresets === p.id ? `<button class="btn" data-delete-preset="${p.id}">Delete</button>` : ''}
           </div>` : ''}
         </div>`).join('') : '<div class="muted small">None yet. Mark a saved setup Successful to add its preset here.</div>'}
       </div>
-      <button class="btn" id="editPresets">${editingPresets ? 'Done editing' : 'Edit'}</button>
-      <button class="btn" id="presetsBack">Back</button>
+
     `);
     $app.querySelectorAll('[data-toggle-preset]').forEach(el => el.onclick = () => {
       const id = el.dataset.togglePreset;
       expandedPresets.has(id) ? expandedPresets.delete(id) : expandedPresets.add(id);
       render();
     });
-    document.getElementById('editPresets').onclick = () => { editingPresets = !editingPresets; render(); };
-    document.getElementById('presetsBack').onclick = () => { screen = 'home'; render(); };
+    $app.querySelectorAll('[data-edit-preset]').forEach(b => b.onclick = () => {
+      editingPresets = editingPresets === b.dataset.editPreset ? null : b.dataset.editPreset; render();
+    });
     $app.querySelectorAll('[data-delete-preset]').forEach(b => b.onclick = () => {
       state.presets = state.presets.filter(x => x.id !== b.dataset.deletePreset);
       save(); render();
