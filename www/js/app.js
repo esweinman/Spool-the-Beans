@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.37';
+  const APP_VERSION_FALLBACK = '1.9.38';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1219,7 +1219,7 @@
         if (!inUse.length && res.trayNow !== '' && res.trayNow !== '255') {
           const idx = parseInt(res.trayNow, 10);
           const active = !isNaN(idx) ? res.slots[idx] : null;
-          if (active) inUse = res.slots.filter(x => !x.empty && !x.external &&
+          if (active) inUse = res.slots.filter(x => !x.empty &&
             (x.type || '').toUpperCase() === (active.type || '').toUpperCase());
           if (!inUse.length && active) inUse = [active];
         }

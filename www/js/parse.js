@@ -81,33 +81,61 @@
       const obj = text.match(/<object[^>]*name="([^"]*)"/);
       if (obj) out.objectName = obj[1];
     }
-    // Geometry: every object model file = one plate, full mesh + paint color.
-    const modelNames = zip.names.filter(n => /^3D\/Objects\/.*\.model$/i.test(n))
-      .sort((a, b) => (parseInt(a.match(/(\d+)\.model$/i)[1]) || 0) - (parseInt(b.match(/(\d+)\.model$/i)[1]) || 0));
-    const fallback = zip.names.find(n => /3D\/3dmodel\.model$/i.test(n));
-    const names = modelNames.length ? modelNames : (fallback ? [fallback] : []);
+    // Geometry: decimated mesh from build items + components, with transforms,
+    // so huge painted files still rotate. Paint color sampled per triangle.
     out.plateMeshes = [];
-    for (const modelName of names) {
-      const data = await zip.extract(modelName);
-      if (!data || data.length >= 20 * 1024 * 1024) { out.plateMeshes = []; break; }
-      const text = dec.decode(data);
-      const verts = [];
-      const vre = /<vertex x="([-\d.eE+]+)" y="([-\d.eE+]+)" z="([-\d.eE+]+)"/g;
-      let m;
-      while ((m = vre.exec(text)) && verts.length < 900000) verts.push([+m[1], +m[2], +m[3]]);
+    try {
+      const mainName = zip.names.find(n => /3D\/3dmodel\.model$/i.test(n));
+      const mainData = mainName ? await zip.extract(mainName) : null;
+      const mainText = mainData ? dec.decode(mainData) : '';
+      const parseT = t => (t || '1 0 0 0 1 0 0 0 1 0 0 0').trim().split(/\s+/).map(Number);
+      const applyT = (v, m) => [
+        m[0]*v[0] + m[3]*v[1] + m[6]*v[2] + m[9],
+        m[1]*v[0] + m[4]*v[1] + m[7]*v[2] + m[10],
+        m[2]*v[0] + m[5]*v[1] + m[8]*v[2] + m[11]];
+      // object id -> components [{path, objectid, transform}]
+      const compMap = {};
+      for (const om of mainText.matchAll(/<object id="(\d+)"[^>]*>([\s\S]*?)<\/object>/g)) {
+        const comps = [...om[2].matchAll(/<component[^>]*p:path="([^"]*)"[^>]*objectid="(\d+)"[^>]*(?:transform="([^"]*)")?/g)]
+          .map(c => ({ path: c[1].replace(/^\//, ''), objectid: c[2], t: parseT(c[3]) }));
+        if (comps.length) compMap[om[1]] = comps;
+      }
+      const items = [...mainText.matchAll(/<item objectid="(\d+)"[^>]*(?:transform="([^"]*)")?/g)]
+        .map(i => ({ objectid: i[1], t: parseT(i[2]) }));
+      const fileCache = {};
       const tris = [], colors = [];
-      const tre = /<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"(?:[^>]*paint_color="([^"]*)")?/g;
-      while ((m = tre.exec(text))) {
-        const a = verts[+m[1]], b = verts[+m[2]], c = verts[+m[3]];
-        if (a && b && c) {
-          tris.push(a, b, c);
-          const pc = m[4] || '';
-          colors.push(pc === '8' || (pc.length > 1 && /[8A]/.test(pc)) ? 1 : 0);
+      const MAX_TRIS = 120000;
+      for (const item of items) {
+        const comps = compMap[item.objectid] || [];
+        for (const comp of comps) {
+          if (!(comp.path in fileCache)) {
+            const d = await zip.extract(comp.path);
+            fileCache[comp.path] = d ? dec.decode(d) : '';
+          }
+          const text = fileCache[comp.path];
+          const objRe = new RegExp('<object id="' + comp.objectid + '"[^>]*>([\\s\\S]*?)</object>');
+          const om = text.match(objRe);
+          if (!om) continue;
+          const body = om[1];
+          const verts = [];
+          const vre = /<vertex x="([-\d.eE+]+)" y="([-\d.eE+]+)" z="([-\d.eE+]+)"/g;
+          let m;
+          while ((m = vre.exec(body))) verts.push([+m[1], +m[2], +m[3]]);
+          const triMatches = [...body.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"(?:[^>]*paint_color="([^"]*)")?/g)];
+          const stride = Math.max(1, Math.ceil(triMatches.length / 40000));
+          for (let i = 0; i < triMatches.length; i += stride) {
+            const tm = triMatches[i];
+            const a = verts[+tm[1]], b = verts[+tm[2]], c = verts[+tm[3]];
+            if (!a || !b || !c) continue;
+            for (const v of [a, b, c]) tris.push(applyT(applyT(v, comp.t), item.t));
+            const pc = tm[4] || '';
+            colors.push(pc === '8' || (pc.length > 1 && /[8A]/.test(pc)) ? 1 : 0);
+            if (colors.length >= MAX_TRIS) break;
+          }
         }
-        if (tris.length > 750000) break;
       }
       if (tris.length) out.plateMeshes.push({ mesh: tris, colors });
-    }
+    } catch (e) { out.plateMeshes = []; }
     if (out.plateMeshes.length) {
       out.mesh = out.plateMeshes[0].mesh;
       out.geo = analyzeTriangles(out.mesh);
