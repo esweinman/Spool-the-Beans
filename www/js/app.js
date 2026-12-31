@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.4.7';
+  const APP_VERSION_FALLBACK = '1.4.8';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.4.8', date: '2026-12-30', notes: ['Walkthrough now says to use the serial number from the Bambu Lab X2D row. LAN code fields get an eye icon to show what you typed.'] },
     { version: '1.4.7', date: '2026-12-30', notes: ['Connection walkthrough simplified to 2 steps: IP + access code fields right under Step 1 (same printer page), serial under Step 2.'] },
     { version: '1.4.6', date: '2026-12-30', notes: ['Connection walkthrough corrected for the X2D: access code is under Settings → LAN Only, serial under Device and Serial Number.'] },
     { version: '1.4.5', date: '2026-12-30', notes: ['Updates now pre-download in the background when found, so tapping Update now installs instantly instead of waiting on a download.'] },
@@ -944,7 +945,7 @@
         <p class="sub" style="margin-top:0">Live AMS/external slots, read-only. From the printer screen: network settings show IP and access code; serial is in device info.</p>
         <label class="f">Printer IP</label><input type="text" id="sIp" value="${esc(s.printerIp)}" placeholder="192.168.1.x">
         <label class="f">Serial number</label><input type="text" id="sSerial" value="${esc(s.printerSerial)}">
-        <label class="f">LAN access code</label><input type="password" id="sCode" value="${esc(s.printerAccessCode)}">
+        <label class="f">LAN access code</label><div style="position:relative"><input type="password" id="sCode" value="${esc(s.printerAccessCode)}" style="padding-right:52px"><button type="button" id="sCodeEye" aria-label="Show code" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--muted);font-size:20px;padding:8px">👁</button></div>
         <button class="btn" id="testPrinter">Test printer connection</button>
         <div id="testResult"></div>
         <button class="btn primary" id="saveSettings">Save connection</button>
@@ -984,6 +985,11 @@
         : `<div class="card bad"><span class="tag bad">FAILED</span><div class="small" style="margin-top:7px">${esc(res.reason)}</div></div>`;
     };
     document.getElementById('checkUpdate').onclick = () => checkForUpdate(true);
+    const sEye = document.getElementById('sCodeEye');
+    if (sEye) sEye.onclick = () => {
+      const i = document.getElementById('sCode');
+      i.type = i.type === 'password' ? 'text' : 'password';
+    };
     document.getElementById('changelogCard').onclick = () => {
       const body = document.getElementById('changelogBody');
       const open = body.style.display === 'none';
@@ -1070,14 +1076,18 @@
       <div class="card">
         <div class="small"><b>Step 1 —</b> On the printer touchscreen, tap the gear icon, then <b>Settings → LAN Only</b>. Don't turn LAN Only mode on — Enter <b>IP Address</b> and <b>LAN Code</b>:</div>
         <label class="f">Printer IP</label><input type="text" id="cIp" value="${esc(s.printerIp)}" placeholder="192.168.1.x">
-        <label class="f">LAN access code</label><input type="password" id="cCode" value="${esc(s.printerAccessCode)}">
-        <div class="small" style="margin-top:16px"><b>Step 2 —</b> Still in settings, open <b>Device and Serial Number</b> and enter the <b>serial number</b>:</div>
+        <label class="f">LAN access code</label><div style="position:relative"><input type="password" id="cCode" value="${esc(s.printerAccessCode)}" style="padding-right:52px"><button type="button" id="cCodeEye" aria-label="Show code" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--muted);font-size:20px;padding:8px">👁</button></div>
+        <div class="small" style="margin-top:16px"><b>Step 2 —</b> Still in settings, open <b>Device and Serial Number</b> and enter the serial number from the <b>Bambu Lab X2D</b> row (not the AMS, buffer, or fan rows):</div>
         <label class="f">Serial number</label><input type="text" id="cSerial" value="${esc(s.printerSerial)}">
         <button class="btn" id="cTest">Test connection</button>
         <div id="cResult"></div>
         <button class="btn primary" id="cSave">Save and finish</button>
         <button class="btn" id="cSkip">Skip for now</button>
       </div>`;
+    document.getElementById('cCodeEye').onclick = () => {
+      const i = document.getElementById('cCode');
+      i.type = i.type === 'password' ? 'text' : 'password';
+    };
     const read = () => {
       s.printerIp = document.getElementById('cIp').value.trim();
       s.printerSerial = document.getElementById('cSerial').value.trim();
