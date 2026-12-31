@@ -1,6 +1,6 @@
 {
   "name": "spool-the-beans",
-  "version": "1.9.46",
+  "version": "1.9.47",
   "description": "Spool the Beans! — print decision app",
   "private": true,
   "scripts": {
