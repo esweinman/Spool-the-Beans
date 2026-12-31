@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.5.5';
+  const APP_VERSION_FALLBACK = '1.5.6';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.5.6', date: '2026-12-30', notes: ['Update popup survives screen changes — it reappears if wiped, and the download keeps running in the background with a wake lock.'] },
     { version: '1.5.5', date: '2026-12-30', notes: ['Already-right now checks the file\'s actual settings against Fast preset targets — a setting already at the target is listed as already right, not as a change.'] },
     { version: '1.5.4', date: '2026-12-30', notes: ['Background update check now runs hourly instead of every 6 hours, so the icon badge appears sooner. Settings gets a Send test notification button to verify badges.'] },
     { version: '1.5.3', date: '2026-12-30', notes: ['Slot mapping now checks against the filament you chose, not just the file\'s original filament — choosing PETG no longer warns that no slot matches the file\'s PLA.'] },
@@ -1096,7 +1097,9 @@
     }
     return false;
   }
+  let pendingUpdate = null;
   function showUpdatePopup(latest, apkUrl) {
+    pendingUpdate = { latest, apkUrl };
     if (document.getElementById('updateModal')) return;
     const modal = document.createElement('div');
     modal.id = 'updateModal';
@@ -1203,6 +1206,10 @@
   }
 
   function render() {
+    setTimeout(() => {
+      if (pendingUpdate && !document.getElementById('updateModal'))
+        showUpdatePopup(pendingUpdate.latest, pendingUpdate.apkUrl);
+    }, 0);
     if (!state.settings.printerPicked) return renderPrinterPicker();
     if (caps().bambu && caps().ams && !state.settings.connectionSetupDone
         && !state.settings.printerIp) return renderConnectionSetup();

@@ -1,6 +1,7 @@
 package com.esweinman.spoolthebeans;
 
 import android.content.Intent;
+import android.os.PowerManager;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
@@ -60,6 +61,15 @@ public class UpdatePlugin extends Plugin {
             return;
         }
         String version = call.getString("version", "");
+        PowerManager.WakeLock wl = null;
+        try {
+            PowerManager pm = (PowerManager) getContext().getSystemService(android.content.Context.POWER_SERVICE);
+            if (pm != null) {
+                wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "spoolthebeans:update");
+                wl.acquire(10 * 60 * 1000L);
+            }
+        } catch (Exception ignored) {}
+        final PowerManager.WakeLock wakeLock = wl;
         new Thread(() -> {
             try {
                 // Already downloaded in the background? Install instantly.
@@ -182,6 +192,8 @@ public class UpdatePlugin extends Plugin {
                 call.resolve();
             } catch (Exception e) {
                 call.reject("Update failed: " + e.getMessage());
+            } finally {
+                if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
             }
         }).start();
     }
