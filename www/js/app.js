@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.20.0';
+  const APP_VERSION_FALLBACK = '1.21.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -770,7 +770,14 @@
         </div>`;
     } else if (q.type === 'filament') {
       body += `<label class="f">Filament</label>
-        <select id="qFilament">${state.filaments.map(f => `<option>${esc(f.name)}</option>`).join('')}</select>
+        <select id="qFilament">
+          <optgroup label="Your calibrated">
+          ${state.presets.filter(x => x.kind === 'filament' && /calibrated/i.test(x.name)).map(x => `<option>${esc(x.name)}</option>`).join('')}
+          </optgroup>
+          <optgroup label="Other filament types">
+          ${['PLA','PETG','TPU','ABS','ASA','PA','PC'].filter(m => !state.presets.some(x => x.kind === 'filament' && /calibrated/i.test(x.name) && x.name.toUpperCase().includes(m))).map(m => `<option>${m}</option>`).join('')}
+          </optgroup>
+        </select>
         <label class="f">How many filaments?</label>
         <select id="qCount"><option>1</option><option>2</option><option>3</option><option>4</option></select>
         <button class="btn primary" id="qNext">Next</button>`;
