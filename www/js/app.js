@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.13.0';
+  const APP_VERSION_FALLBACK = '1.14.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -176,6 +176,13 @@
       </div>
     `);
     document.getElementById('uploadCard').onclick = () => document.getElementById('fileInput').click();
+    loadLastFile().then(last => {
+      if (!last || screen !== 'home') return;
+      const b = document.createElement('button');
+      b.className = 'btn'; b.textContent = 'Use last file: ' + last.name;
+      b.onclick = () => handleFiles([new File([last.blob], last.name)]);
+      document.getElementById('uploadCard').after(b);
+    });
     bindSetupCards();
   }
 
@@ -220,6 +227,25 @@
     render();
   }
 
+  function idb() { return new Promise((res, rej) => {
+    const r = indexedDB.open('stb', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('files');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  }); }
+  async function saveLastFile(file) {
+    try { const db = await idb();
+      db.transaction('files', 'readwrite').objectStore('files')
+        .put({ name: file.name, blob: file }, 'last');
+    } catch (e) {}
+  }
+  async function loadLastFile() {
+    try { const db = await idb();
+      return await new Promise(res => {
+        const q = db.transaction('files').objectStore('files').get('last');
+        q.onsuccess = () => res(q.result || null); q.onerror = () => res(null);
+      });
+    } catch (e) { return null; }
+  }
   async function handleFiles(files) {
     try {
       const parsedList = [];
@@ -231,6 +257,7 @@
         parsedList.push(isZip ? await STBParse.parse3MF(buf, file.name) : STBParse.parseSTL(buf, file.name));
       }
       if (!parsedList.length) return;
+      saveLastFile(files[0]);
       startFlow(parsedList[0], parsedList);
     } catch (e) {
       toast('Could not read that file: ' + e.message);
@@ -757,7 +784,7 @@
         <select id="qCount"><option>1</option><option>2</option><option>3</option><option>4</option></select>
         <button class="btn primary" id="qNext">Next</button>`;
     }
-    if (flow.qi > 0) body += `<button class="btn" id="qBack">Back</button>`;
+    body += `<button class="btn" id="qBack">Back</button>`;
     body += `<button class="btn" id="qReset">Reset — pick a different file</button>`;
     shell(body);
     bindPlateSwitcher();
@@ -814,7 +841,7 @@
       flow.qi++; render();
     };
     const back = document.getElementById('qBack');
-    if (back) back.onclick = () => { flow.qi--; render(); };
+    if (back) back.onclick = () => { if (flow.qi > 0) { flow.qi--; render(); } else { flow.step = 'mismatch'; render(); } };
   }
 
   // Live slot check — part of the logic path, after questions.
@@ -1141,9 +1168,9 @@
             ${flow.slots.filter(sl => !sl.empty && (!flow.answers.filamentChoice ||
               sl.type.toUpperCase().includes(((state.filaments.find(f => f.name === flow.answers.filamentChoice) || {}).material || '').toUpperCase().split(' ')[0]))).map(sl =>
               `<option value="${esc(sl.label)}"${(flow.slotMap || [])[i] === sl.label ? ' selected' : ''}>${esc(sl.label)} — ${esc(sl.type)} ${esc(sl.colour)}</option>`).join('')}
-            <optgroup label="All your filaments">
-            ${state.filaments.map(fl => `<option value="fil:${esc(fl.name)}"${(flow.slotMap || [])[i] === 'fil:' + fl.name ? ' selected' : ''}>${esc(fl.name)}${fl.colourName ? ' — ' + esc(fl.colourName) : ''}</option>`).join('')}
-            </optgroup>
+            ${[...new Set(state.filaments.map(fl => fl.name))].map(nm => `<optgroup label="${esc(nm)}">
+              ${state.filaments.filter(fl => fl.name === nm).map(fl => `<option value="fil:${esc(fl.name)}|${esc(fl.colourName || '')}"${(flow.slotMap || [])[i] === 'fil:' + fl.name + '|' + (fl.colourName || '') ? ' selected' : ''}>${esc(fl.colourName || fl.name)}</option>`).join('')}
+            </optgroup>`).join('')}
           </select>`).join('')}
         <div class="small muted" style="margin-top:6px">Pick which loaded slot each project color prints in.</div>
       </div>` : ''}
@@ -1164,6 +1191,7 @@
         <button class="btn" id="copyBtn">Copy settings</button>
         <button class="btn primary" id="saveBtn" ${!flow.savedId && matchState().preset ? 'disabled style="opacity:.45"' : ''}>${flow.savedId ? 'Saved' : matchState().preset ? 'Already a preset' : matchState().hist ? 'Update History setup' : 'Save setup'}</button>
       </div>
+      <button class="btn" id="resultsBack">Back</button>
       <button class="btn" id="doneBtn">Done</button>
     `);
     bindPlateSwitcher();
@@ -1176,7 +1204,8 @@
         const sl = (flow.slots || []).find(x => x.label === flow.slotMap[i]);
         if (sl) return { ...f, type: sl.type, colour: sl.colour, nozzle: sl.external ? 'aux' : 'main' };
         if (String(flow.slotMap[i] || '').startsWith('fil:')) {
-          const fl = state.filaments.find(x => x.name === flow.slotMap[i].slice(4));
+          const [fn, fc] = flow.slotMap[i].slice(4).split('|');
+          const fl = state.filaments.find(x => x.name === fn && (x.colourName || '') === (fc || '')) || state.filaments.find(x => x.name === fn);
           if (fl) return { ...f, type: fl.material, colour: fl.colour || f.colour, nozzle: 'main' };
         }
         return { ...f, nozzle: 'main' };
@@ -1185,6 +1214,8 @@
       flow.warnings = STBPrinter.mappingWarnings(pf, flow.slots || []);
       render();
     });
+    const rb = document.getElementById('resultsBack');
+    if (rb) rb.onclick = () => { flow.step = 'questions'; flow.qi = flow.plan.length - 1; render(); };
     document.getElementById('copyBtn').onclick = async () => {
       try { await navigator.clipboard.writeText(settingsText(flow)); toast('Settings copied'); }
       catch (e) { toast('Copy failed on this device'); }
@@ -2026,7 +2057,8 @@
       const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
       if (!res.ok) throw new Error('GitHub returned ' + res.status);
       const rel = await res.json();
-      const latest = (rel.tag_name || '').replace(/^v/, '');
+      const latestFull = (rel.tag_name || '').replace(/^v/, '');
+      const latest = latestFull.split('.').slice(0, 3).join('.');
       const apk = (rel.assets || []).find(a => /\.apk$/i.test(a.name));
       const upd = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AppUpdate;
       if (latest && isNewer(latest, appVersion) && apk) {
