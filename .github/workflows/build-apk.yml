@@ -3,10 +3,15 @@ name: Build APK
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md']
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -18,18 +23,21 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
+          cache-dependency-path: package-lock.json
 
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
+          cache: gradle
 
       # The repo is text-only: icon/splash PNGs and the Gradle wrapper jar
       # are generated here instead of being committed.
       - name: Generate icon and splash PNGs
         run: |
-          python3 -m pip install --quiet Pillow
+          python3 -c "import PIL" 2>/dev/null || python3 -m pip install --quiet Pillow
           python3 scripts/generate_assets.py
 
       - name: Set up Gradle (to regenerate the wrapper jar)
@@ -46,7 +54,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/wrapper-gen"
           cd "$RUNNER_TEMP/wrapper-gen"
           touch settings.gradle
-          gradle wrapper --gradle-version 8.2.1 --distribution-type all
+          gradle wrapper --gradle-version 8.2.1 --distribution-type bin
           cp gradle/wrapper/gradle-wrapper.jar \
             "$GITHUB_WORKSPACE/android/gradle/wrapper/gradle-wrapper.jar"
 
@@ -62,7 +70,7 @@ jobs:
 
       - name: Install dependencies and sync Capacitor
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npx cap sync android
 
       - name: Decode signing keystore (if secrets are set)
@@ -88,10 +96,10 @@ jobs:
         run: |
           chmod +x gradlew
           if [ -n "$KEYSTORE_PATH" ]; then
-            ./gradlew assembleRelease
+            ./gradlew assembleRelease --parallel --build-cache
             cp app/build/outputs/apk/release/app-release.apk "../spool-the-beans-${{ steps.ver.outputs.version }}.apk"
           else
-            ./gradlew assembleDebug
+            ./gradlew assembleDebug --parallel --build-cache
             cp app/build/outputs/apk/debug/app-debug.apk "../spool-the-beans-${{ steps.ver.outputs.version }}.apk"
           fi
 
