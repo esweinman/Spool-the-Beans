@@ -92,9 +92,11 @@ public class CameraPlugin extends Plugin {
             player.addListener(new Player.Listener() {
                 @Override
                 public void onPlaybackStateChanged(int state) {
-                    JSObject d = new JSObject();
-                    d.put("message", "Player state " + state);
-                    notifyListeners("cameraError", d);
+                    if (state == Player.STATE_READY) {
+                        JSObject d = new JSObject();
+                        d.put("message", "Live");
+                        notifyListeners("cameraError", d);
+                    }
                 }
                 @Override
                 public void onPlayerError(PlaybackException error) {

@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.19';
+  const APP_VERSION_FALLBACK = '1.9.20';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1113,7 +1113,7 @@
       }
       if (cam.addListener) cam.addListener('cameraError', e => {
         const el = document.getElementById('camStatus');
-        if (el) el.innerHTML = '<b>Camera error:</b> ' + esc(e.message || 'unknown');
+        if (el) el.innerHTML = e.message === 'Live' ? '<b>Live.</b>' : '<b>Camera error:</b> ' + esc(e.message || 'unknown');
       });
       const r = box.getBoundingClientRect();
       cam.start({
@@ -1123,6 +1123,9 @@
       }).catch(e => { box.textContent = 'Camera failed: ' + e.message; });
     };
     document.getElementById('camRetry').onclick = () => { stopCamera(); setTimeout(start, 300); };
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && screen === 'live') { stopCamera(); setTimeout(start, 300); }
+    });
     setTimeout(start, 60);
     STBPrinter.readSlots(st).then(res => {
       const el = document.getElementById('camStatus');
