@@ -142,7 +142,7 @@
       };
       const fileCache = {};
       const tris = [], colors = []; const objectMeshes = [];
-      const MAX_TRIS = 320000;
+      const MAX_TRIS = 900000;
       for (const item of items) {
         const itemStart = colors.length;
         const comps = compMap[item.objectid] || [];
@@ -164,7 +164,7 @@
           while ((m = vre.exec(body))) verts.push([+m[1], +m[2], +m[3]]);
           const triMatches = [...body.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"(?:[^>]*paint_color="([^"]*)")?/g)];
           // Vertex clustering: snap verts to a grid so decimation stays solid.
-          const cell = triMatches.length > 150000 ? 0.9 : 0;
+          const cell = triMatches.length > 150000 ? 0.25 : 0;
           const snapped = cell ? verts.map(v => v.map(x => Math.round(x / cell) * cell)) : verts;
           for (let i = 0; i < triMatches.length; i++) {
             const tm = triMatches[i];
