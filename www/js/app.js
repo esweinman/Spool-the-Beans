@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.55';
+  const APP_VERSION_FALLBACK = '1.9.56';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -516,7 +516,7 @@
 
   async function downloadBlob(blob, name) {
     const plugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AppUpdate;
-    if (plugin && plugin.saveFile) {
+    if (plugin && plugin.saveFileStart) {
       try {
         const buf = new Uint8Array(await blob.arrayBuffer());
         await plugin.saveFileStart({ name });
