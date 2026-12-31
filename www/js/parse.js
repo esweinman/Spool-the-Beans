@@ -122,11 +122,14 @@
           let m;
           while ((m = vre.exec(body))) verts.push([+m[1], +m[2], +m[3]]);
           const triMatches = [...body.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"(?:[^>]*paint_color="([^"]*)")?/g)];
-          const stride = Math.max(1, Math.ceil(triMatches.length / 150000));
-          for (let i = 0; i < triMatches.length; i += stride) {
+          // Vertex clustering: snap verts to a grid so decimation stays solid.
+          const cell = triMatches.length > 150000 ? 0.9 : 0;
+          const snapped = cell ? verts.map(v => v.map(x => Math.round(x / cell) * cell)) : verts;
+          for (let i = 0; i < triMatches.length; i++) {
             const tm = triMatches[i];
-            const a = verts[+tm[1]], b = verts[+tm[2]], c = verts[+tm[3]];
+            const a = snapped[+tm[1]], b = snapped[+tm[2]], c = snapped[+tm[3]];
             if (!a || !b || !c) continue;
+            if (cell && ((a[0]===b[0]&&a[1]===b[1]&&a[2]===b[2]) || (b[0]===c[0]&&b[1]===c[1]&&b[2]===c[2]) || (a[0]===c[0]&&a[1]===c[1]&&a[2]===c[2]))) continue;
             for (const v of [a, b, c]) tris.push(applyT(applyT(v, comp.t), item.t));
             const pc = tm[4] || '';
             colors.push(pc === '8' || (pc.length > 1 && /[8A]/.test(pc)) ? 1 : 0);
