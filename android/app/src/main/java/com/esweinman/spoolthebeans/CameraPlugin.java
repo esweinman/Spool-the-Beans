@@ -76,8 +76,9 @@ public class CameraPlugin extends Plugin {
             lp.topMargin = (int) (y * density);
             ViewGroup root = (ViewGroup) getBridge().getWebView().getParent();
             root.addView(playerView, lp);
-            String playUrl = startRelay(url);
+            String playUrl = url.replaceFirst("^rtsps://", "rtsp://");
             RtspMediaSource source = new RtspMediaSource.Factory()
+                    .setSocketFactory(trustAllFactory())
                     .setForceUseRtpTcp(true)
                     .createMediaSource(MediaItem.fromUri(playUrl));
             player.setMediaSource(source);
