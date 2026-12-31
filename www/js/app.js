@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.15';
+  const APP_VERSION_FALLBACK = '1.9.16';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1117,7 +1117,7 @@
       });
       const r = box.getBoundingClientRect();
       cam.start({
-        url: `rtsps://bblp:${st.printerAccessCode.trim()}@${st.printerIp.trim()}:322/streaming/live/1`,
+        url: st.go2rtcIp ? `rtsp://${st.go2rtcIp.trim()}:8554/printer` : `rtsps://bblp:${st.printerAccessCode.trim()}@${st.printerIp.trim()}:322/streaming/live/1`,
         x: Math.round(r.left), y: Math.round(r.top),
         width: Math.round(r.width), height: Math.round(r.height)
       }).catch(e => { box.textContent = 'Camera failed: ' + e.message; });
@@ -1698,6 +1698,7 @@
         <label class="f">Printer IP</label><input type="text" id="sIp" value="${esc(s.printerIp)}" placeholder="192.168.1.x">
         <label class="f">Serial number</label><input type="text" id="sSerial" value="${esc(s.printerSerial)}">
         <label class="f">LAN access code</label><div style="position:relative"><input type="password" id="sCode" value="${esc(s.printerAccessCode)}" style="padding-right:52px"><button type="button" id="sCodeEye" aria-label="Show code" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--muted);font-size:20px;padding:8px">\U0001f441</button></div>
+        <label class="f">go2rtc relay IP (optional, for Live camera)</label><input type="text" id="sRelay" value="${esc(s.go2rtcIp || '')}" placeholder="192.168.1.x">
         <button class="btn" id="testPrinter">Test connection</button>
         <div id="testResult"></div>
         <button class="btn primary" id="saveSettings">Save connection</button>
@@ -1708,6 +1709,7 @@
       s.printerIp = document.getElementById('sIp').value.trim();
       s.printerSerial = document.getElementById('sSerial').value.trim();
       s.printerAccessCode = document.getElementById('sCode').value.trim();
+      s.go2rtcIp = document.getElementById('sRelay').value.trim();
       save();
     };
     document.getElementById('saveSettings').onclick = () => { collect(); toast('Connection saved'); screen = 'settings'; render(); };
