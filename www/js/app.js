@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.5.2';
+  const APP_VERSION_FALLBACK = '1.5.3';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.5.3', date: '2026-12-30', notes: ['Slot mapping now checks against the filament you chose, not just the file\'s original filament — choosing PETG no longer warns that no slot matches the file\'s PLA.'] },
     { version: '1.5.2', date: '2026-12-30', notes: ['Filament recommendation is now part-based: functional parts (tool/case/bracket/mount…) recommend PETG, decorative parts recommend PLA, flexible parts recommend TPU if you have it — with the reason shown.'] },
     { version: '1.5.1', date: '2026-12-30', notes: ['Choose filament second choice is now a different material (e.g. PETG when the recommendation is PLA), not another PLA.'] },
     { version: '1.5.0', date: '2026-12-30', notes: ['New Choose filament step before results: recommended filament (yellow badge), a fine second choice, or pick from the full list. Live slots no longer show -1% remaining.'] },
@@ -411,7 +412,15 @@
       // Nozzle assignment question is implicit: if 2+ project filaments, the
       // slicer may group one to auxiliary. Flag risk via mappingWarnings with
       // aux assumed for the second filament when colours are known.
-      const pf = flow.projectFilaments.map((f, i) => ({ ...f, nozzle: caps().dual && flow.projectFilaments.length > 1 && i > 0 ? 'aux' : 'main' }));
+      const chosenMat = flow.answers.filamentChoice
+        ? ((state.filaments.find(f => f.name === flow.answers.filamentChoice) || {}).material || '')
+        : '';
+      const pf = flow.projectFilaments.map((f, i) => ({
+        ...f,
+        // Your chosen filament replaces the file's primary material for slot matching.
+        type: i === 0 && chosenMat ? chosenMat : f.type,
+        nozzle: caps().dual && flow.projectFilaments.length > 1 && i > 0 ? 'aux' : 'main'
+      }));
       flow.warnings = STBPrinter.mappingWarnings(pf, res.slots);
     } else {
       flow.slotsError = res.reason;
