@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.6.3';
+  const APP_VERSION_FALLBACK = '1.6.4';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.6.4', date: '2026-12-31', notes: ['Export process presets from the Presets page: tick which ones, each downloads as a Bambu Studio-importable .json.'] },
     { version: '1.6.3', date: '2026-12-31', notes: ['One Save setup + preset button does both: saves the print run to History and the settings as a preset (suggested name), linked together.'] },
     { version: '1.6.2', date: '2026-12-31', notes: ['Model preview from the plate images embedded in the 3MF, with a Plate 1 / Plate 2 switcher on multi-plate files. Shown on upload, first question, and results.'] },
     { version: '1.6.1', date: '2026-12-31', notes: ['Optional support interface filament dropdown on the supports screen (different-material filaments only, None by default). Results add Support tab → Support/raft interface filament, and the preset name gets -<Material>Interface.'] },
@@ -880,6 +881,8 @@
       </div>
       <button class="btn primary" id="addPreset">Add preset</button>
       <button class="btn" id="importPreset">Import preset file (.json)</button>
+      <button class="btn" id="exportProcess">Export process presets</button>
+      <div id="exportArea"></div>
       <h2>Filament types</h2>
       <div class="card">
         ${state.filaments.map(f => `
@@ -899,6 +902,45 @@
       editingPresetId = p.id; screen = 'presetEdit'; render();
     };
     document.getElementById('importPreset').onclick = () => document.getElementById('presetInput').click();
+    document.getElementById('exportProcess').onclick = () => {
+      const area = document.getElementById('exportArea');
+      if (!processPresets.length) { area.innerHTML = '<div class="card muted small">No process presets to export.</div>'; return; }
+      area.innerHTML = `<div class="card"><b>Choose presets to export</b>
+        ${processPresets.map(p => `<label class="row" style="cursor:pointer"><span>${esc(p.name)}</span>
+          <input type="checkbox" data-export="${p.id}" checked style="width:22px;height:22px"></label>`).join('')}
+        <button class="btn primary" id="doExport" style="margin-top:12px">Export selected (.json each)</button></div>`;
+      document.getElementById('doExport').onclick = () => {
+        const ids = [...area.querySelectorAll('[data-export]:checked')].map(c => c.dataset.export);
+        if (!ids.length) return toast('Pick at least one preset');
+        const keyFor = {
+          'Layer height': 'layer_height', 'Ironing': 'ironing_type',
+          'Sparse infill density': 'sparse_infill_density',
+          'Sparse infill pattern': 'sparse_infill_pattern',
+          'Top shell layers': 'top_shell_layers',
+          'Bottom shell layers': 'bottom_shell_layers',
+          'Outer wall speed': 'outer_wall_speed',
+          'Initial layer speed': 'initial_layer_speed',
+          'Enable support': 'enable_support', 'Support type': 'support_type',
+          'Tree branch diameter': 'tree_branch_diameter',
+          'Brim type': 'brim_type'
+        };
+        ids.forEach((id, i) => {
+          const p = state.presets.find(x => x.id === id);
+          if (!p) return;
+          const out = { type: 'process', name: p.name, from: 'User',
+            print_settings_id: p.name, compatible_printers: [p.printer],
+            _spoolTheBeans: { filament: p.filament, status: p.status, date: p.date, notes: p.notes, changes: p.changes } };
+          for (const c of p.changes || []) {
+            const k = keyFor[c.setting];
+            if (k) out[k] = String(c.to).replace(/\s*(mm\/s|mm)\s*$/, '');
+          }
+          setTimeout(() => downloadBlob(
+            new Blob([JSON.stringify(out, null, 4)], { type: 'application/json' }),
+            (p.name || 'preset').replace(/[^\w\- ]+/g, '') + '.json'), i * 600);
+        });
+        toast('Exporting ' + ids.length + ' preset(s)');
+      };
+    };
     document.getElementById('addFilament').onclick = () => {
       const f = { id: uid(), name: '', material: 'PLA' };
       state.filaments.push(f); save();
