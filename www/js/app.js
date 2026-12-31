@@ -1,9 +1,12 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.5.6';
+  const APP_VERSION_FALLBACK = '1.5.9';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.5.9', date: '2026-12-30', notes: ['Results end with a preset comparison against presets saved in the app. No match suggests a name: Brand-Filament-Nozzle-Speed-SupportType (e.g. Polymaker-PETG-0.4-Fast-TreeStandard, with -Brim appended when a brim is used), prefilled in Save as new preset.'] },
+    { version: '1.5.8', date: '2026-12-30', notes: ['Normal (pillar) supports are no longer suggested — supports question offers Tree standard and Tree slim only.'] },
+    { version: '1.5.7', date: '2026-12-30', notes: ['Removed the test notification button from Settings.'] },
     { version: '1.5.6', date: '2026-12-30', notes: ['Update popup survives screen changes — it reappears if wiped, and the download keeps running in the background with a wake lock.'] },
     { version: '1.5.5', date: '2026-12-30', notes: ['Already-right now checks the file\'s actual settings against Fast preset targets — a setting already at the target is listed as already right, not as a change.'] },
     { version: '1.5.4', date: '2026-12-30', notes: ['Background update check now runs hourly instead of every 6 hours, so the icon badge appears sooner. Settings gets a Send test notification button to verify badges.'] },
@@ -255,11 +258,11 @@
     const geo = p && p.geo;
     const maxDim = geo ? Math.max(...geo.size) : 0;
     if (flags.some(f => f.id === 'overhang')) {
-      const rec = geo && geo.overhangRatio > 0.25 ? 'normal' : 'tree-standard';
+      const rec = 'tree-standard';
       qs.push({ id: 'supports', q: 'Supports are needed. Which kind?', type: 'choice', options: [
         { v: 'tree-standard', label: 'Tree — standard', sub: 'More stability', rec: rec === 'tree-standard' },
         { v: 'tree-slim', label: 'Tree — slim', sub: 'Easier to break away' },
-        { v: 'normal', label: 'Normal supports', sub: 'Strongest, harder to remove', rec: rec === 'normal' }] });
+] });
     }
     if (flags.some(f => ['flat', 'tall', 'thin'].includes(f.id))) {
       const rec = flags.some(f => f.id === 'flat') ? 'outer' : 'auto';
@@ -583,6 +586,37 @@
     return out;
   }
 
+  function suggestedPresetName() {
+    const fil = flow.answers.filamentChoice || flow.answers.filament || flow.filamentSummary || 'Filament';
+    const parts = fil.trim().split(/\s+/);
+    const brand = parts[0].charAt(0).toUpperCase() + parts[0].slice(1).toLowerCase();
+    const rest = parts.slice(1).join('').replace(/[^A-Za-z0-9+.]/g, '') || 'Filament';
+    const nozzle = (state.settings.nozzle || '0.4').replace(/[^0-9.]/g, '') || '0.4';
+    const speed = flow.answers.speed === 'fast' ? 'Fast' : flow.answers.speed === 'fine' ? 'Fine' : 'Standard';
+    const sup = flow.answers.supports === 'tree-slim' ? '-TreeSlim'
+      : flow.answers.supports ? '-TreeStandard' : '';
+    const brim = flow.answers.brim && flow.answers.brim !== 'none' ? '-Brim' : '';
+    return `${brand}-${rest}-${nozzle}-${speed}${sup}${brim}`;
+  }
+
+  function presetCardHtml() {
+    const name = suggestedPresetName();
+    const match = state.presets.find(x => x.name === name);
+    if (!match) {
+      return `<div class="card"><span class="tag">PRESET</span>
+        <div class="small" style="margin-top:7px">No saved preset matches this setup.<br>
+        Suggested name: <b>${esc(name)}</b></div></div>`;
+    }
+    const rows = (match.changes || []).map(c => {
+      const rec = flow.changes.find(x => x.setting === c.setting);
+      const recTo = rec ? rec.to : c.to;
+      const same = String(recTo) === String(c.to);
+      return `<div class="row"><span>${esc(c.setting)}</span><span class="v">${esc(c.to)} ${same ? '✓' : 'vs ' + esc(recTo) + ' — differs'}</span></div>`;
+    }).join('');
+    return `<div class="card"><span class="tag">PRESET</span>
+      <div class="small" style="margin-top:7px">Matches your saved preset <b>${esc(match.name)}</b></div>${rows}</div>`;
+  }
+
   function renderResults() {
     const slotHtml = !caps().bambu ? '' : flow.slots ? `
       <div class="card"><span class="tag">LIVE SLOTS</span>
@@ -608,6 +642,7 @@
         : '<div class="card">No changes needed from your answers.</div>'}
       ${flow.alreadyRight.length ? `<div class="card"><b>Already right — no change needed</b>
         <div class="muted small" style="margin-top:6px">${flow.alreadyRight.map(esc).join(' · ')}</div></div>` : ''}
+      ${presetCardHtml()}
       ${flow.converted ? '<button class="btn" id="dlConverted2">Download converted 3MF</button>' : ''}
       <div class="btnrow">
         <button class="btn" id="copyBtn">Copy settings</button>
@@ -627,7 +662,7 @@
     document.getElementById('presetFromBtn').onclick = () => {
       document.getElementById('presetForm').innerHTML = `
         <div class="card"><label class="f">Preset name</label>
-        <input type="text" id="newPresetName" placeholder="e.g. Tool Case Insert - Fast">
+        <input type="text" id="newPresetName" value="${esc(suggestedPresetName())}">
         <button class="btn primary" id="createPreset">Create preset (ongoing)</button></div>`;
       document.getElementById('createPreset').onclick = () => {
         const name = document.getElementById('newPresetName').value.trim();
@@ -1038,7 +1073,7 @@
       <h2>App</h2>
       <div class="card">
         <div class="row"><span class="k">App version</span><span class="v">${esc(appVersion)}</span></div>
-        <button class="btn" id="checkUpdate">Check for update</button><button class="btn" id="testNotif">Send test notification</button>
+        <button class="btn" id="checkUpdate">Check for update</button>
         <div id="updateResult"></div>
       </div>
       <div class="card listitem" id="changelogCard">
@@ -1070,11 +1105,6 @@
         : `<div class="card bad"><span class="tag bad">FAILED</span><div class="small" style="margin-top:7px">${esc(res.reason)}</div></div>`;
     };
     document.getElementById('checkUpdate').onclick = () => checkForUpdate(true);
-    document.getElementById('testNotif').onclick = () => {
-      const upd = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AppUpdate;
-      if (upd && upd.notifyUpdate) { upd.notifyUpdate({ version: 'test' }); toast('Test notification sent — check the app icon'); }
-      else toast('Notifications only work in the installed app');
-    };
     const sEye = document.getElementById('sCodeEye');
     if (sEye) sEye.onclick = () => {
       const i = document.getElementById('sCode');
