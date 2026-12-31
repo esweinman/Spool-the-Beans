@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.10.0';
+  const APP_VERSION_FALLBACK = '1.11.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -604,6 +604,15 @@
     // Nozzle advice: only when a swap clearly pays off.
     flow.nozzleAdvice = '';
     flow.plateAdvice = '';
+    flow.extraAdvice = [];
+    const nColors = (flow.projectFilaments || []).length;
+    if (nColors > 1)
+      flow.extraAdvice.push(['COLOR CHANGES', nColors + ' colors = a purge at every color boundary on every layer. Put the least-used color on the auxiliary/external nozzle (Preview → Regroup filament) to cut changes, or print single-color and paint.']);
+    if (functionalPart)
+      flow.extraAdvice.push(['STRENGTH', 'Functional part: Strength tab → Wall loops 3-4. Walls carry the load, infill mostly does not — extra walls beat extra infill %.']);
+    const size = geo ? geo.size : null;
+    if (size && size[2] > Math.max(size[0], size[1]) * 2.5)
+      flow.extraAdvice.push(['ORIENTATION', 'Tall and narrow (' + Math.round(size[2]) + 'mm tall vs ' + Math.round(Math.max(size[0], size[1])) + 'mm footprint): lying it down is stronger and less likely to wobble/detach, if the shape allows.']);
     const flatBottom = slopeFrac < 0.15 && maxDim > 60;
     if (displayPart && flatBottom)
       flow.plateAdvice = 'Smooth PEI if you have it — the bottom is a visible flat face and smooth leaves it glossy/flat instead of stippled. PLA needs no glue on smooth; PETG/TPU need a glue-stick barrier or they can tear the sheet.';
@@ -1143,6 +1152,7 @@
         ${g.items.map(c => `<div class="row"><span>${esc(c.setting)}</span><span class="v">${c.from ? `<span class="muted">${esc(c.from)} →</span> ` : ''}${esc(c.to)}</span></div>`).join('')}
         </div>`).join('')
         : '<div class="card">No changes needed from your answers.</div>'}
+      ${(flow.extraAdvice || []).map(a => `<div class="card"><span class="tag">${esc(a[0])}</span><div class="small" style="margin-top:7px">${esc(a[1])}</div></div>`).join('')}
       ${flow.plateAdvice ? `<div class="card"><span class="tag">PLATE</span><div class="small" style="margin-top:7px">${esc(flow.plateAdvice)}</div></div>` : ''}
       ${flow.nozzleAdvice ? `<div class="card"><span class="tag">NOZZLE</span><div class="small" style="margin-top:7px">${esc(flow.nozzleAdvice)}</div></div>` : ''}
       ${presetCardHtml()}
