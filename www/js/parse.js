@@ -146,7 +146,7 @@
       for (const item of items) {
         const itemStart = colors.length;
         const comps = compMap[item.objectid] || [];
-        for (const comp of comps) {
+        for (const comp of comps.slice(0, 1)) {
           const st = subtype[item.objectid + ':' + comp.objectid];
           if (st && st !== 'normal_part') continue;
           if (!(comp.path in fileCache)) {
