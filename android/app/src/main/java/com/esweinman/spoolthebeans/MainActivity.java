@@ -9,6 +9,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.work.Constraints;
 import androidx.work.ExistingPeriodicWorkPolicy;
 import androidx.work.NetworkType;
+import androidx.work.OneTimeWorkRequest;
 import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkManager;
 
@@ -31,5 +32,8 @@ public class MainActivity extends BridgeActivity {
                 .build();
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
                 "update-check", ExistingPeriodicWorkPolicy.KEEP, req);
+        WorkManager.getInstance(this).enqueue(new OneTimeWorkRequest.Builder(UpdateCheckWorker.class)
+                .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build());
     }
 }

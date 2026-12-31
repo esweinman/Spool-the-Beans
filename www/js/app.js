@@ -1,9 +1,11 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.4.4';
+  const APP_VERSION_FALLBACK = '1.4.6';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.4.6', date: '2026-12-30', notes: ['Connection walkthrough corrected for the X2D: access code is under Settings → LAN Only, serial under Device and Serial Number.'] },
+    { version: '1.4.5', date: '2026-12-30', notes: ['Updates now pre-download in the background when found, so tapping Update now installs instantly instead of waiting on a download.'] },
     { version: '1.4.4', date: '2026-12-30', notes: ['First-time printer connection walkthrough: step-by-step where to find the IP, access code, and serial on the printer, then enter, test, and save — with a Skip for now option.'] },
     { version: '1.4.3', date: '2026-12-30', notes: ['Results no longer repeat geometry warnings you already answered in the questions (supports/brim). Printer card now plainly says the live slot check is off until printer details are added in Settings.'] },
     { version: '1.4.2', date: '2026-12-30', notes: ['Update downloads now use 4 parallel connections instead of one slow stream.'] },
@@ -1021,7 +1023,7 @@
         handle = await plugin.addListener('downloadProgress', ev => {
           prog.textContent = 'Downloading update… ' + ev.percent + '%';
         });
-        await plugin.downloadAndInstall({ url: apkUrl });
+        await plugin.downloadAndInstall({ url: apkUrl, version: latest });
         prog.style.display = 'none';
         btn.textContent = 'Installing…';
       } catch (e) {
@@ -1065,8 +1067,8 @@
       <h1>Connect your printer</h1>
       <p class="sub">One-time setup. This lets the app read your AMS/external slots live and catch slot/nozzle mapping mistakes before you print. Phone and printer must be on the same Wi-Fi.</p>
       <div class="card">
-        <div class="small"><b>Step 1 —</b> On the printer touchscreen, tap the gear icon, then <b>Network</b>. It shows the <b>IP address</b> and <b>Access Code</b>.</div>
-        <div class="small" style="margin-top:10px"><b>Step 2 —</b> Still in settings, open <b>Device</b>. The <b>serial number (SN)</b> is listed there.</div>
+        <div class="small"><b>Step 1 —</b> On the printer touchscreen, tap the gear icon, then <b>Settings → LAN Only</b>. That page shows the <b>IP address</b> and the 8-character <b>Access Code</b>. Don't turn LAN Only mode on — just read the code.</div>
+        <div class="small" style="margin-top:10px"><b>Step 2 —</b> Still in settings, open <b>Device and Serial Number</b>. The <b>serial number</b> is listed there.</div>
         <div class="small" style="margin-top:10px"><b>Step 3 —</b> Enter all three here:</div>
         <label class="f">Printer IP</label><input type="text" id="cIp" value="${esc(s.printerIp)}" placeholder="192.168.1.x">
         <label class="f">Serial number</label><input type="text" id="cSerial" value="${esc(s.printerSerial)}">

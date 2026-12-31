@@ -7,7 +7,12 @@ import androidx.annotation.NonNull;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -36,11 +41,13 @@ public class UpdateCheckWorker extends Worker {
                 String line;
                 while ((line = r.readLine()) != null) sb.append(line);
             }
-            String latest = new JSONObject(sb.toString()).optString("tag_name", "").replaceFirst("^v", "");
+            JSONObject rel = new JSONObject(sb.toString());
+            String latest = rel.optString("tag_name", "").replaceFirst("^v", "");
             PackageInfo pi = getApplicationContext().getPackageManager()
                     .getPackageInfo(getApplicationContext().getPackageName(), 0);
             String current = pi.versionName == null ? "0" : pi.versionName;
             if (!latest.isEmpty() && isNewer(latest, current)) {
+                preDownload(rel, latest);
                 UpdateNotifier.show(getApplicationContext(), latest);
             } else {
                 UpdateNotifier.clear(getApplicationContext());
@@ -50,6 +57,48 @@ public class UpdateCheckWorker extends Worker {
             return Result.retry();
         } finally {
             if (conn != null) conn.disconnect();
+        }
+    }
+
+    /** Download the APK now so tapping Update installs instantly. */
+    private void preDownload(JSONObject rel, String version) {
+        try {
+            String cached = getApplicationContext()
+                    .getSharedPreferences("update", Context.MODE_PRIVATE)
+                    .getString("cachedVersion", "");
+            File apk = new File(getApplicationContext().getCacheDir(), "update.apk");
+            if (version.equals(cached) && apk.exists() && apk.length() > 0) return;
+            JSONArray assets = rel.optJSONArray("assets");
+            String url = null;
+            if (assets != null) {
+                for (int i = 0; i < assets.length(); i++) {
+                    JSONObject a = assets.optJSONObject(i);
+                    if (a != null && a.optString("name", "").endsWith(".apk")) {
+                        url = a.optString("browser_download_url", null);
+                        break;
+                    }
+                }
+            }
+            if (url == null) return;
+            HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+            c.setInstanceFollowRedirects(true);
+            c.setConnectTimeout(20000);
+            c.setReadTimeout(120000);
+            c.connect();
+            if (c.getResponseCode() != 200) { c.disconnect(); return; }
+            File tmp = new File(getApplicationContext().getCacheDir(), "update.tmp");
+            try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(tmp)) {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+            }
+            c.disconnect();
+            if (tmp.renameTo(apk)) {
+                getApplicationContext().getSharedPreferences("update", Context.MODE_PRIVATE)
+                        .edit().putString("cachedVersion", version).apply();
+            }
+        } catch (Exception ignored) {
+            // Pre-download is best-effort; the popup download still works.
         }
     }
 
