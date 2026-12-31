@@ -35,22 +35,35 @@ import java.net.URL;
 @CapacitorPlugin(name = "AppUpdate")
 public class UpdatePlugin extends Plugin {
 
+    private OutputStream saveStream;
+
     @PluginMethod
-    public void saveFile(PluginCall call) {
+    public void saveFileStart(PluginCall call) {
         try {
             String name = call.getString("name", "file.3mf");
-            byte[] data = Base64.decode(call.getString("data", ""), Base64.DEFAULT);
             ContentValues cv = new ContentValues();
             cv.put(MediaStore.Downloads.DISPLAY_NAME, name);
             cv.put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream");
             Uri uri = getContext().getContentResolver().insert(
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
             if (uri == null) { call.reject("Could not create file in Downloads"); return; }
-            try (OutputStream os = getContext().getContentResolver().openOutputStream(uri)) {
-                os.write(data);
-            }
+            saveStream = getContext().getContentResolver().openOutputStream(uri);
             call.resolve();
         } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+    }
+
+    @PluginMethod
+    public void saveFileChunk(PluginCall call) {
+        try {
+            saveStream.write(Base64.decode(call.getString("data", ""), Base64.DEFAULT));
+            call.resolve();
+        } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+    }
+
+    @PluginMethod
+    public void saveFileEnd(PluginCall call) {
+        try { if (saveStream != null) saveStream.close(); saveStream = null; call.resolve(); }
+        catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
     }
 
     @PluginMethod

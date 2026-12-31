@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.54';
+  const APP_VERSION_FALLBACK = '1.9.55';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -517,12 +517,19 @@
   async function downloadBlob(blob, name) {
     const plugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AppUpdate;
     if (plugin && plugin.saveFile) {
-      const buf = new Uint8Array(await blob.arrayBuffer());
-      let bin = '';
-      for (let i = 0; i < buf.length; i += 32768)
-        bin += String.fromCharCode.apply(null, buf.subarray(i, i + 32768));
-      try { await plugin.saveFile({ name, data: btoa(bin) }); toast('Saved to Downloads: ' + name); return; }
-      catch (e) { toast('Save failed: ' + (e.message || e)); return; }
+      try {
+        const buf = new Uint8Array(await blob.arrayBuffer());
+        await plugin.saveFileStart({ name });
+        for (let i = 0; i < buf.length; i += 262144) {
+          let bin = '';
+          const chunk = buf.subarray(i, i + 262144);
+          for (let j = 0; j < chunk.length; j += 32768)
+            bin += String.fromCharCode.apply(null, chunk.subarray(j, j + 32768));
+          await plugin.saveFileChunk({ data: btoa(bin) });
+        }
+        await plugin.saveFileEnd();
+        toast('Saved to Downloads: ' + name); return;
+      } catch (e) { toast('Save failed: ' + (e.message || e)); return; }
     }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -1246,7 +1253,7 @@
           const idx = parseInt(res.trayNow, 10);
           const active = !isNaN(idx) ? res.slots[idx] : null;
           if (active) inUse = res.slots.filter(x => !x.empty &&
-            ((x.type || '').toUpperCase() === (active.type || '').toUpperCase() || x.external));
+            ((x.type || '').toUpperCase() === (active.type || '').toUpperCase()));
           if (!inUse.length && active) inUse = [active];
         }
         const pr = res.progress || {};
