@@ -89,7 +89,7 @@
     out.plateMeshes = [];
     for (const modelName of names) {
       const data = await zip.extract(modelName);
-      if (!data || data.length >= 80 * 1024 * 1024) continue;
+      if (!data || data.length >= 20 * 1024 * 1024) { out.plateMeshes = []; break; }
       const text = dec.decode(data);
       const verts = [];
       const vre = /<vertex x="([-\d.eE+]+)" y="([-\d.eE+]+)" z="([-\d.eE+]+)"/g;
