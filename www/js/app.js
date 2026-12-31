@@ -1,9 +1,11 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.6.1';
+  const APP_VERSION_FALLBACK = '1.6.3';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.6.3', date: '2026-12-31', notes: ['One Save setup + preset button does both: saves the print run to History and the settings as a preset (suggested name), linked together.'] },
+    { version: '1.6.2', date: '2026-12-31', notes: ['Model preview from the plate images embedded in the 3MF, with a Plate 1 / Plate 2 switcher on multi-plate files. Shown on upload, first question, and results.'] },
     { version: '1.6.1', date: '2026-12-31', notes: ['Optional support interface filament dropdown on the supports screen (different-material filaments only, None by default). Results add Support tab → Support/raft interface filament, and the preset name gets -<Material>Interface.'] },
     { version: '1.6.0', date: '2026-12-30', notes: ['Slot check adapts to your filament choice and what the AMS shows: each project filament maps to a loaded spool of the chosen material, so a 2-colour file with 2 PETG loaded no longer warns about the file\'s original PLA.'] },
     { version: '1.5.9', date: '2026-12-30', notes: ['Results end with a preset comparison against presets saved in the app. No match suggests a name: Brand-Filament-Nozzle-Speed-SupportType (e.g. Polymaker-PETG-0.4-Fast-TreeStandard, with -Brim appended when a brim is used), prefilled in Save as new preset.'] },
@@ -212,12 +214,29 @@
     if (flow.step === 'results') return renderResults();
   }
 
+  function platePreviewHtml() {
+    const plates = flow && flow.parsed && flow.parsed.plates;
+    if (!plates || !plates.length) return '';
+    const idx = Math.min(flow.plateIdx || 0, plates.length - 1);
+    return `<div class="card"><span class="tag">PREVIEW</span>
+      <img src="${plates[idx].img}" alt="Plate ${plates[idx].index} preview" style="width:100%;border-radius:12px;margin-top:10px;display:block">
+      ${plates.length > 1 ? `<div class="btnrow" style="margin-top:10px">${plates.map((pl, i) =>
+        `<button class="btn${i === idx ? ' primary' : ''}" data-plate="${i}">Plate ${pl.index}</button>`).join('')}</div>` : ''}
+    </div>`;
+  }
+  function bindPlateSwitcher() {
+    $app.querySelectorAll('[data-plate]').forEach(b => b.onclick = () => {
+      flow.plateIdx = +b.dataset.plate; render();
+    });
+  }
+
   function renderMismatch() {
     const p = flow.parsed, pr = printer();
     const geo = p.geo;
     shell(`
       <h2>Different printer</h2>
       <p class="sub">This 3MF was made for another printer. Checked before anything else.</p>
+      ${platePreviewHtml()}
       <div class="card">
         <div class="row"><span class="k">File printer</span><span class="v">${esc(p.printerModel)}</span></div>
         <div class="row"><span class="k">Your printer</span><span class="v">${esc(pr.label)}</span></div>
@@ -235,6 +254,7 @@
     `);
     const dl = document.getElementById('dlConverted');
     if (dl) dl.onclick = () => downloadBlob(flow.converted, flow.parsed.fileName.replace(/\.3mf$/i, '') + '-' + state.settings.printerModel.replace(/^Bambu Lab /, '').replace(/\s+/g, '') + '.3mf');
+    bindPlateSwitcher();
     document.getElementById('continueFlow').onclick = () => { flow.step = 'questions'; render(); };
     document.getElementById('cancelFlow').onclick = () => { flow = null; screen = 'home'; render(); };
   }
@@ -317,6 +337,7 @@
     const q = flow.plan[flow.qi];
     const pct = Math.round((flow.qi / flow.plan.length) * 100);
     let body = `<div class="progress"><i style="width:${pct}%"></i></div><h2>${esc(q.q)}</h2>`;
+    if (flow.qi === 0) body += platePreviewHtml();
     if (flow.geoFlags && flow.geoFlags.length && flow.qi === 0)
       body += flow.geoFlags.map(f => `<div class="card warn"><span class="tag warn">GEOMETRY</span><div class="small" style="margin-top:7px">${esc(f.text)}</div></div>`).join('');
     if (q.type === 'supports') {
@@ -377,6 +398,7 @@
     }
     if (flow.qi > 0) body += `<button class="btn" id="qBack">Back</button>`;
     shell(body);
+    bindPlateSwitcher();
     $app.querySelectorAll('.opt').forEach(b => b.onclick = () => {
       flow.answers[q.id] = b.dataset.v;
       flow.qi++; render();
@@ -678,6 +700,7 @@
     shell(`
       <h2>${esc(flow.title)}</h2>
       <p class="sub">${esc(flow.filamentSummary || '')}</p>
+      ${platePreviewHtml()}
       ${flow.warnings.map(w => `<div class="card bad"><span class="tag bad">MAPPING WARNING</span><div class="small" style="margin-top:7px">${esc(w)}</div></div>`).join('')}
       ${slotHtml}
       ${(() => { const a = flow.answers || {}; const left = (flow.geoFlags || []).filter(f =>
@@ -696,36 +719,33 @@
       ${flow.converted ? '<button class="btn" id="dlConverted2">Download converted 3MF</button>' : ''}
       <div class="btnrow">
         <button class="btn" id="copyBtn">Copy settings</button>
-        <button class="btn primary" id="saveBtn">${flow.savedId ? 'Saved' : 'Save setup'}</button>
+        <button class="btn primary" id="saveBtn">${flow.savedId ? 'Saved' : 'Save setup + preset'}</button>
       </div>
-      <button class="btn" id="presetFromBtn">Save as new preset</button>
-      <div id="presetForm"></div>
       <button class="btn" id="doneBtn">Done</button>
     `);
+    bindPlateSwitcher();
     const dl = document.getElementById('dlConverted2');
     if (dl) dl.onclick = () => downloadBlob(flow.converted, flow.parsed.fileName.replace(/\.3mf$/i, '') + '-' + state.settings.printerModel.replace(/^Bambu Lab /, '').replace(/\s+/g, '') + '.3mf');
     document.getElementById('copyBtn').onclick = async () => {
       try { await navigator.clipboard.writeText(settingsText(flow)); toast('Settings copied'); }
       catch (e) { toast('Copy failed on this device'); }
     };
-    document.getElementById('saveBtn').onclick = () => { saveSetup(); render(); };
-    document.getElementById('presetFromBtn').onclick = () => {
-      document.getElementById('presetForm').innerHTML = `
-        <div class="card"><label class="f">Preset name</label>
-        <input type="text" id="newPresetName" value="${esc(suggestedPresetName())}">
-        <button class="btn primary" id="createPreset">Create preset (ongoing)</button></div>`;
-      document.getElementById('createPreset').onclick = () => {
-        const name = document.getElementById('newPresetName').value.trim();
-        if (!name) return toast('Give the preset a name');
-        const setupId = saveSetup();
-        const preset = { id: uid(), name, kind: 'process', filament: flow.filamentSummary || '', printer: state.settings.printerModel,
-          date: new Date().toISOString().slice(0, 10), status: 'ongoing', flowRatio: '', kFactor: '', notes: '',
-          changes: flow.changes.map(c => ({ ...c })), linkedSetups: [setupId] };
+    document.getElementById('saveBtn').onclick = () => {
+      if (flow.savedId) return;
+      const setupId = saveSetup();
+      const name = suggestedPresetName();
+      let preset = state.presets.find(x => x.name === name);
+      if (!preset) {
+        preset = { id: uid(), name, kind: 'process', filament: flow.filamentSummary || '',
+          printer: state.settings.printerModel, date: new Date().toISOString().slice(0, 10),
+          status: 'ongoing', flowRatio: '', kFactor: '', notes: '',
+          changes: flow.changes.map(c => ({ ...c })), linkedSetups: [] };
         state.presets.unshift(preset);
-        const setup = state.history.find(s => s.id === setupId);
-        if (setup) setup.presetId = preset.id;
-        save(); toast('Preset created — status: ongoing'); render();
-      };
+      }
+      if (!preset.linkedSetups.includes(setupId)) preset.linkedSetups.push(setupId);
+      const setup = state.history.find(x => x.id === setupId);
+      if (setup) setup.presetId = preset.id;
+      save(); toast('Setup + preset saved'); render();
     };
     document.getElementById('doneBtn').onclick = () => { flow = null; screen = 'home'; render(); };
   }

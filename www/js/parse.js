@@ -48,7 +48,19 @@
 
   async function parse3MF(buffer, fileName) {
     const zip = STBZip.readZip(buffer);
-    const out = { kind: '3mf', fileName, zip, settings: null, printerModel: null, filaments: [], geo: null, objectName: null };
+    const out = { kind: '3mf', fileName, zip, settings: null, printerModel: null, filaments: [], geo: null, objectName: null, plates: [] };
+    // Plate preview images embedded by the slicer (Metadata/plate_1.png, ...).
+    const plateNames = zip.names
+      .map(n => { const m = n.match(/^Metadata\/plate_(\d+)\.png$/); return m ? { n, idx: +m[1] } : null; })
+      .filter(Boolean).sort((a, b) => a.idx - b.idx);
+    for (const pn of plateNames) {
+      const bytes = await zip.extract(pn.n);
+      if (!bytes) continue;
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 8192)
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+      out.plates.push({ index: pn.idx, img: 'data:image/png;base64,' + btoa(bin) });
+    }
     const ps = await zip.extract('Metadata/project_settings.config');
     if (ps) {
       try { out.settings = JSON.parse(dec.decode(ps)); } catch (e) { /* leave null */ }
