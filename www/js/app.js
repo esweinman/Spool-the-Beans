@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.56';
+  const APP_VERSION_FALLBACK = '1.9.57';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -723,7 +723,7 @@
     let supChoice = flow.answers.supports || null;
     $app.querySelectorAll('[data-sup]').forEach(b => b.onclick = () => {
       supChoice = b.dataset.sup;
-      $app.querySelectorAll('[data-sup]').forEach(x => x.style.outline = x === b ? '2px solid var(--accent)' : '');
+      $app.querySelectorAll('[data-sup]').forEach(x => { const on = x === b; x.style.outline = on ? '3px solid var(--accent)' : ''; x.style.boxShadow = on ? '0 0 0 3px var(--accent)' : ''; x.style.background = on ? 'rgba(20,184,166,.18)' : ''; });
       const sn = document.getElementById('supNext'); sn.disabled = false; sn.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
     const supNext = document.getElementById('supNext');
