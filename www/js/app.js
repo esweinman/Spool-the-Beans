@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.3.3';
+  const APP_VERSION_FALLBACK = '1.3.4';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.3.4', date: '2026-12-30', notes: ['Update popup cleaned up: solid card, just the version and Update now, then Android\'s own install prompt.'] },
     { version: '1.3.3', date: '2026-12-30', notes: ['Wrong-printer 3MFs now convert automatically on upload — no Convert button. The card says it converted the file for your printer.'] },
     { version: '1.3.2', date: '2026-12-30', notes: ['When geometry says supports are needed, "No supports" is no longer offered — choose Tree standard (more stability), Tree slim (easier to break away), or Normal.'] },
     { version: '1.3.1', date: '2026-12-30', notes: ['Removed the "What are you printing?" question — history matching now runs off the file/object name automatically. Faster builds: Gradle wrapper jar committed, no regeneration steps.'] },
@@ -971,17 +972,13 @@
     if (document.getElementById('updateModal')) return;
     const modal = document.createElement('div');
     modal.id = 'updateModal';
-    modal.style.cssText = 'position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:20px';
-    modal.innerHTML = `<div class="card" style="max-width:420px;width:100%;margin:0">
-      <span class="tag">UPDATE AVAILABLE</span>
-      <div style="margin-top:10px">Version <b>${esc(latest)}</b> is ready (you have ${esc(appVersion)}).</div>
-      <div class="muted small" style="margin-top:6px">Downloads and installs inside the app. Android asks you to confirm once.</div>
+    modal.style.cssText = 'position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:20px';
+    modal.innerHTML = `<div class="card" style="max-width:420px;width:100%;margin:0;background:#1a2129">
+      <div>Version <b>${esc(latest)}</b> is ready.</div>
       <div id="updateProgress" class="small" style="margin-top:10px;display:none"></div>
       <button class="btn primary" id="updateNow" style="margin-top:14px">Update now</button>
-      <button class="btn" id="updateLater" style="margin-top:10px">Later</button>
     </div>`;
     document.body.appendChild(modal);
-    document.getElementById('updateLater').onclick = () => modal.remove();
     document.getElementById('updateNow').onclick = async () => {
       const btn = document.getElementById('updateNow');
       const prog = document.getElementById('updateProgress');
@@ -995,7 +992,7 @@
           prog.textContent = 'Downloading update… ' + ev.percent + '%';
         });
         await plugin.downloadAndInstall({ url: apkUrl });
-        prog.textContent = 'Downloaded — confirm the install.';
+        prog.style.display = 'none';
         btn.textContent = 'Installing…';
       } catch (e) {
         prog.textContent = e.message || 'Update failed';
