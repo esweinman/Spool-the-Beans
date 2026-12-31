@@ -76,12 +76,13 @@ public class CameraPlugin extends Plugin {
             lp.topMargin = (int) (y * density);
             ViewGroup root = (ViewGroup) getBridge().getWebView().getParent();
             root.addView(playerView, lp);
+            boolean tls = url.startsWith("rtsps://");
             String playUrl = url.replaceFirst("^rtsps://", "rtsp://");
-            RtspMediaSource source = new RtspMediaSource.Factory()
-                    .setSocketFactory(trustAllFactory())
+            RtspMediaSource.Factory factory = new RtspMediaSource.Factory()
                     .setForceUseRtpTcp(true)
-                    .setTimeoutMs(30000)
-                    .createMediaSource(MediaItem.fromUri(playUrl));
+                    .setTimeoutMs(30000);
+            if (tls) factory.setSocketFactory(trustAllFactory());
+            RtspMediaSource source = factory.createMediaSource(MediaItem.fromUri(playUrl));
             player.setMediaSource(source);
             player.addListener(new Player.Listener() {
                 @Override
