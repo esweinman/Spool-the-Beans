@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.27';
+  const APP_VERSION_FALLBACK = '1.9.28';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -174,7 +174,6 @@
         <div class="t">Upload 3MF or STL</div>
         <div class="s">${caps().bambu ? 'Printer check runs first, automatically' : 'Settings and geometry checked first'}</div>
       </div>
-      ${state.history.length ? `<h2>Recent setups</h2>` + state.history.slice(0, 3).map(setupCard).join('') : ''}
     `);
     document.getElementById('uploadCard').onclick = () => document.getElementById('fileInput').click();
     bindSetupCards();
@@ -1153,6 +1152,14 @@
       }).catch(e => { box.textContent = 'Camera failed: ' + e.message; });
     };
     document.getElementById('camRetry').onclick = () => { stopCamera(); setTimeout(start, 300); };
+    const reposition = () => {
+      if (screen !== 'live') return;
+      const cam = cameraPlugin(); const box = document.getElementById('camBox');
+      if (cam && box && cam.move) { const r = box.getBoundingClientRect();
+        cam.move({ x: Math.round(r.left), y: Math.round(r.top),
+          width: Math.round(r.width), height: Math.round(r.height) }).catch(() => {}); }
+    };
+    window.addEventListener('scroll', reposition, true);
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && screen === 'live') { stopCamera(); setTimeout(start, 300); }
     });
@@ -1198,7 +1205,10 @@
         }
         if (!inUse.length && res.trayNow !== '' && res.trayNow !== '255') {
           const idx = parseInt(res.trayNow, 10);
-          if (!isNaN(idx) && res.slots[idx]) inUse = [res.slots[idx]];
+          const active = !isNaN(idx) ? res.slots[idx] : null;
+          if (active) inUse = res.slots.filter(x => !x.empty && !x.external &&
+            (x.type || '').toUpperCase() === (active.type || '').toUpperCase());
+          if (!inUse.length && active) inUse = [active];
         }
         const pr = res.progress || {};
         const progEl = document.getElementById('camProgress');
