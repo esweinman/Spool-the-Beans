@@ -4,7 +4,7 @@
   const APP_VERSION_FALLBACK = '1.3.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
-    { version: '1.3.0', date: '2026-12-30', notes: ['Printer is now a preset: it lives at the top of the Presets page (tap to edit model, nozzle, plate, build volume, or change printer). Presets page is grouped into cards: Printer, Filament presets, Process presets, Filament types. Settings is slimmed down to printer connection + app version/changelog.'] },
+    { version: '1.3.0', date: '2026-12-30', notes: ['Printer is now a preset: it lives at the top of the Presets page (tap to edit model, nozzle, plate, build volume, or change printer). Presets page is grouped into cards: Printer, Filament presets, Process presets, Filament types. Settings is slimmed down to printer connection + app version/changelog. Upload picker no longer greys out .3mf files on Android (type detected from file contents).'] },
     { version: '1.2.0', date: '2026-12-30', notes: ['Updates are fully in-app: a popup on open when a new version exists, download with progress inside the app, then Android\'s install confirm. No browser, no Downloads folder.'] },
     { version: '1.1.0', date: '2026-12-28', notes: ['First-run printer picker: pick your printer from a searchable list before anything else; change it later in Settings. Printer-specific logic (live slots, AMS/aux mapping, Bambu Studio tabs, 3MF conversion) now applies only where your printer has that feature. Removed no-file mode.'] },
     { version: '1.0.0', date: '2026-12-28', notes: ['First full build: upload 3MF/STL, printer-mismatch comparison + conversion, smart branching, live AMS/external slot check, changes by Bambu Studio tab, history with success/failure learning loop, Presets page, editable filament types and presets, preset file import/export, update check on open.'] }
@@ -164,7 +164,10 @@
   async function handleFile(file) {
     try {
       const buf = await file.arrayBuffer();
-      const parsed = /\.stl$/i.test(file.name) ? STBParse.parseSTL(buf, file.name) : await STBParse.parse3MF(buf, file.name);
+      const head = new Uint8Array(buf.slice(0, 2));
+      const isZip = head[0] === 0x50 && head[1] === 0x4b; // 3MF is a zip, whatever Android named it
+      if (!isZip && !/\.stl$/i.test(file.name)) throw new Error('pick a .3mf or .stl file');
+      const parsed = isZip ? await STBParse.parse3MF(buf, file.name) : STBParse.parseSTL(buf, file.name);
       startFlow(parsed);
     } catch (e) {
       toast('Could not read that file: ' + e.message);
