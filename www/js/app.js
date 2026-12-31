@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.7.9';
+  const APP_VERSION_FALLBACK = '1.8.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.8.0', date: '2026-12-31', notes: ['Print colors: only slots of the chosen material; auto-mapped colors (e.g. A2 grey) show in labels and preview immediately.'] },
     { version: '1.7.9', date: '2026-12-31', notes: ['Choose filament RECOMMENDED option is your calibrated filament preset and picks it explicitly.'] },
     { version: '1.7.8', date: '2026-12-31', notes: ['Slot pick updates project color and preview. Save setup goes to History only; marking Successful adds the preset. Presets page is a finalized list with Export/Delete/Back.'] },
     { version: '1.7.7', date: '2026-12-31', notes: ['Results: pick which loaded slot/color each project color prints in; warnings update.'] },
@@ -255,7 +256,7 @@
       return '';
     }
     const idx = Math.min(flow.plateIdx || 0, plates.length - 1);
-    if (flow.slotMap && flow.slotMap.some(Boolean) && flow.parsed.plateMeshes &&
+    if (flow.slots && flow.parsed.plateMeshes &&
         flow.parsed.plateMeshes[idx]) {
       return `<div class="card"><span class="tag">PREVIEW</span>
         <canvas id="previewCanvas" style="width:100%;height:280px;display:block;cursor:pointer;margin-top:10px"></canvas>
@@ -281,7 +282,7 @@
     const pc = document.getElementById('previewCanvas');
     if (pc) {
       const pm = flow.parsed.plateMeshes && flow.parsed.plateMeshes[flow.plateIdx || 0];
-      if (pm && flow.slotMap && flow.slotMap.some(Boolean)) {
+      if (pm && flow.slots) {
         const pal = flow.projectFilaments.map(f => f.colour || '#14b8a6');
         pc.onclick = open3DViewer;
         renderSTL(pc, pm.mesh, 0.9, 0.7, 1, pm.colors, pal);
@@ -764,6 +765,7 @@
         }
         return { ...f, nozzle: caps().dual && flow.projectFilaments.length > 1 && i > 0 ? 'aux' : 'main' };
       });
+      pf.forEach((f, i) => { flow.projectFilaments[i].colour = f.colour; });
       flow.slotMap = pf.map((f, i) => {
         const sl = res.slots.find(x => !x.empty && x.colour === f.colour &&
           (x.external ? 'aux' : 'main') === f.nozzle);
@@ -987,7 +989,8 @@
           <label class="f">Project color ${i + 1}${f.colour ? ` <span class="swatch" style="background:${esc(f.colour)}"></span> ${esc(f.colour)}` : ''}</label>
           <select data-slotpick="${i}">
             <option value="">Auto</option>
-            ${flow.slots.filter(sl => !sl.empty).map(sl =>
+            ${flow.slots.filter(sl => !sl.empty && (!flow.answers.filamentChoice ||
+              sl.type.toUpperCase().includes(((state.filaments.find(f => f.name === flow.answers.filamentChoice) || {}).material || '').toUpperCase().split(' ')[0]))).map(sl =>
               `<option value="${esc(sl.label)}"${(flow.slotMap || [])[i] === sl.label ? ' selected' : ''}>${esc(sl.label)} — ${esc(sl.type)} ${esc(sl.colour)}</option>`).join('')}
           </select>`).join('')}
         <div class="small muted" style="margin-top:6px">Pick which loaded slot each project color prints in.</div>
