@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.6.0';
+  const APP_VERSION_FALLBACK = '1.6.1';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.6.1', date: '2026-12-31', notes: ['Optional support interface filament dropdown on the supports screen (different-material filaments only, None by default). Results add Support tab → Support/raft interface filament, and the preset name gets -<Material>Interface.'] },
     { version: '1.6.0', date: '2026-12-30', notes: ['Slot check adapts to your filament choice and what the AMS shows: each project filament maps to a loaded spool of the chosen material, so a 2-colour file with 2 PETG loaded no longer warns about the file\'s original PLA.'] },
     { version: '1.5.9', date: '2026-12-30', notes: ['Results end with a preset comparison against presets saved in the app. No match suggests a name: Brand-Filament-Nozzle-Speed-SupportType (e.g. Polymaker-PETG-0.4-Fast-TreeStandard, with -Brim appended when a brim is used), prefilled in Save as new preset.'] },
     { version: '1.5.8', date: '2026-12-30', notes: ['Normal (pillar) supports are no longer suggested — supports question offers Tree standard and Tree slim only.'] },
@@ -260,7 +261,7 @@
     const maxDim = geo ? Math.max(...geo.size) : 0;
     if (flags.some(f => f.id === 'overhang')) {
       const rec = 'tree-standard';
-      qs.push({ id: 'supports', q: 'Supports are needed. Which kind?', type: 'choice', options: [
+      qs.push({ id: 'supports', q: 'Supports are needed. Which kind?', type: 'supports', options: [
         { v: 'tree-standard', label: 'Tree — standard', sub: 'More stability', rec: rec === 'tree-standard' },
         { v: 'tree-slim', label: 'Tree — slim', sub: 'Easier to break away' },
 ] });
@@ -318,7 +319,16 @@
     let body = `<div class="progress"><i style="width:${pct}%"></i></div><h2>${esc(q.q)}</h2>`;
     if (flow.geoFlags && flow.geoFlags.length && flow.qi === 0)
       body += flow.geoFlags.map(f => `<div class="card warn"><span class="tag warn">GEOMETRY</span><div class="small" style="margin-top:7px">${esc(f.text)}</div></div>`).join('');
-    if (q.type === 'choice') {
+    if (q.type === 'supports') {
+      const projType = (flow.projectFilaments[0] && flow.projectFilaments[0].type) || '';
+      const ifaceOptions = state.filaments.filter(f => !projType || f.material !== projType);
+      body += q.options.map(o => `<button class="opt" data-sup="${esc(o.v)}">${esc(o.label)}${o.rec ? ' <span style="background:#f5c518;color:#111;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;vertical-align:2px">RECOMMENDED</span>' : ''}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('');
+      body += `<label class="f">Support interface filament (optional)</label>
+        <select id="qIface"><option value="">None — same as model</option>
+        ${ifaceOptions.map(f => `<option value="${esc(f.name)}">${esc(f.name)}</option>`).join('')}</select>
+        <div class="small muted" style="margin-top:6px">Different material than the model = supports break away cleanly.</div>
+        <button class="btn primary" id="supNext" disabled>Next</button>`;
+    } else if (q.type === 'choice') {
       body += q.options.map(o => `<button class="opt" data-v="${esc(o.v)}">${esc(o.label)}${o.rec ? ' <span style="background:#f5c518;color:#111;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;vertical-align:2px">RECOMMENDED</span>' : ''}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('');
     } else if (q.type === 'text') {
       body += `<input type="text" id="qText" placeholder="${esc(q.placeholder || '')}" value="${esc(flow.answers[q.id] || '')}">
@@ -371,6 +381,18 @@
       flow.answers[q.id] = b.dataset.v;
       flow.qi++; render();
     });
+    let supChoice = flow.answers.supports || null;
+    $app.querySelectorAll('[data-sup]').forEach(b => b.onclick = () => {
+      supChoice = b.dataset.sup;
+      $app.querySelectorAll('[data-sup]').forEach(x => x.style.outline = x === b ? '2px solid var(--accent)' : '');
+      document.getElementById('supNext').disabled = false;
+    });
+    const supNext = document.getElementById('supNext');
+    if (supNext) supNext.onclick = () => {
+      flow.answers.supports = supChoice;
+      flow.answers.supportInterface = document.getElementById('qIface').value || '';
+      flow.qi++; render();
+    };
     $app.querySelectorAll('[data-fil]').forEach(b => b.onclick = () => {
       flow.answers.filamentChoice = b.dataset.fil;
       flow.answers.filament = b.dataset.fil;
@@ -561,6 +583,8 @@
         }
       }
     }
+    if (a.supports && a.supportInterface)
+      changes.push({ tab: 'Support', setting: 'Support/raft interface filament', from: '', to: a.supportInterface });
     if (a.brim) add('Others', 'Brim type', get('brim_type'), a.brim === 'none' ? 'no_brim' : a.brim === 'outer' ? 'outer_only' : 'auto_brim');
 
     // Filament preset match
@@ -618,7 +642,11 @@
     const sup = flow.answers.supports === 'tree-slim' ? '-TreeSlim'
       : flow.answers.supports ? '-TreeStandard' : '';
     const brim = flow.answers.brim && flow.answers.brim !== 'none' ? '-Brim' : '';
-    return `${brand}-${rest}-${nozzle}-${speed}${sup}${brim}`;
+    const ifaceMat = flow.answers.supportInterface
+      ? ((state.filaments.find(f => f.name === flow.answers.supportInterface) || {}).material || '')
+      : '';
+    const iface = ifaceMat ? `-${ifaceMat}Interface` : '';
+    return `${brand}-${rest}-${nozzle}-${speed}${sup}${brim}${iface}`;
   }
 
   function presetCardHtml() {
