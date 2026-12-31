@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.23';
+  const APP_VERSION_FALLBACK = '1.9.24';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1123,6 +1123,8 @@
       <h2>Live</h2>
       <div id="camBox" style="width:100%;aspect-ratio:16/9;background:#000;border-radius:14px;display:flex;align-items:center;justify-content:center;color:#9fb3b0" class="small">Connecting to camera…</div>
       <p class="sub" id="camHint" style="margin-top:12px">Needs <b>LAN mode liveview</b> ON: printer screen → Settings → LAN Only. Same Wi-Fi as the printer.</p>
+      <div id="camTemps"></div>
+      <div id="camAms"></div>
       <div id="camStatus" class="card muted small">Reading printer status…</div>
       <button class="btn" id="camRetry">Reconnect camera</button>
     `);
@@ -1151,14 +1153,53 @@
       if (!document.hidden && screen === 'live') { stopCamera(); setTimeout(start, 300); }
     });
     setTimeout(start, 60);
-    STBPrinter.readSlots(st).then(res => {
-      const el = document.getElementById('camStatus');
-      if (!el || screen !== 'live') return;
-      el.innerHTML = res.ok
-        ? '<b>Printer reachable.</b> Slots: ' + res.slots.map(sl =>
-            `${esc(sl.label)} ${sl.empty ? 'empty' : esc(sl.type)}`).join(' · ')
-        : 'Printer status unavailable: ' + esc(res.reason || '');
-    });
+    const colorName = hex => {
+      const f = (state.filaments || []).find(x => x.colour && hex &&
+        x.colour.toLowerCase() === hex.toLowerCase());
+      return f ? f.colorName || '' : '';
+    };
+    const brandName = sl => {
+      const f = (state.filaments || []).find(x =>
+        (x.material || '').toUpperCase() === (sl.type || '').toUpperCase() &&
+        x.colour && sl.colour && x.colour.toLowerCase() === sl.colour.toLowerCase());
+      return f ? f.name : sl.type;
+    };
+    const poll = () => {
+      if (screen !== 'live') return;
+      STBPrinter.readSlots(st).then(res => {
+        if (screen !== 'live') return;
+        const el = document.getElementById('camStatus');
+        if (!res.ok) { if (el) el.textContent = 'Printer status unavailable: ' + (res.reason || ''); return; }
+        const t = res.temps || {};
+        const tempsEl = document.getElementById('camTemps');
+        if (tempsEl && t.nozzle != null) tempsEl.innerHTML = `
+          <div style="display:flex;gap:10px;margin-top:12px">
+            <div class="card" style="flex:1;text-align:center;margin:0"><span class="tag">NOZZLE</span>
+              <div style="font-size:24px;font-weight:800;margin-top:4px">${Math.round(t.nozzle)}°</div>
+              <div class="muted small">target ${Math.round(t.nozzleTarget || 0)}°</div></div>
+            <div class="card" style="flex:1;text-align:center;margin:0"><span class="tag">HEAT BED</span>
+              <div style="font-size:24px;font-weight:800;margin-top:4px">${Math.round(t.bed || 0)}°</div>
+              <div class="muted small">target ${Math.round(t.bedTarget || 0)}°</div></div>
+          </div>`;
+        // Slots in use: mapped slots from current setup, else printer's active tray
+        let inUse = [];
+        if (flow && flow.slotMap && flow.slotMap.length) {
+          inUse = [...new Set(flow.slotMap.filter(Boolean))]
+            .map(l => res.slots.find(x => x.label === l)).filter(Boolean);
+        }
+        if (!inUse.length && res.trayNow !== '' && res.trayNow !== '255') {
+          const idx = parseInt(res.trayNow, 10);
+          if (!isNaN(idx) && res.slots[idx]) inUse = [res.slots[idx]];
+        }
+        const amsEl = document.getElementById('camAms');
+        if (amsEl) amsEl.innerHTML = inUse.length ? `
+          <div class="card"><span class="tag">AMS SLOTS IN USE</span>
+          ${inUse.map(sl => `<div class="row"><span><span class="swatch" style="background:${esc(sl.colour || '#888')}"></span> <b>${esc(sl.label)}</b> · ${esc(brandName(sl))}</span><span class="v">${esc(colorName(sl.colour) || sl.colour)}</span></div>`).join('')}
+          </div>` : '';
+        if (el && !el.innerHTML.includes('Live')) el.innerHTML = '<b>Printer reachable.</b>';
+      }).finally(() => { if (screen === 'live') setTimeout(poll, 5000); });
+    };
+    poll();
   }
 
   // ---------- History / setup detail ----------

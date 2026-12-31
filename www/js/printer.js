@@ -22,7 +22,12 @@
         timeoutMs: 12000
       });
       const report = JSON.parse(res.report);
-      return { ok: true, slots: extractSlots(report), raw: report };
+      const print = (report && report.print) || {};
+      return { ok: true, slots: extractSlots(report), raw: report,
+        temps: { nozzle: print.nozzle_temper, nozzleTarget: print.nozzle_target_temper,
+                 bed: print.bed_temper, bedTarget: print.bed_target_temper },
+        trayNow: print.ams ? String(print.ams.tray_now ?? '') : '',
+        trayTar: print.ams ? String(print.ams.tray_tar ?? '') : '' };
     } catch (e) {
       return { ok: false, reason: 'Printer unreachable: ' + (e && e.message ? e.message : e) };
     }
