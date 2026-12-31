@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.33';
+  const APP_VERSION_FALLBACK = '1.9.34';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -242,6 +242,7 @@
     if (flow.step === 'mismatch') return renderMismatch();
     if (flow.step === 'questions') return renderQuestions();
     if (flow.step === 'slots') return renderSlots();
+    if (flow.step === 'preset') return renderPresetShortcut();
     if (flow.step === 'results') return renderResults();
   }
 
@@ -585,7 +586,11 @@
         });
       }
     }
-    if (flow.qi >= flow.plan.length) { flow.step = 'slots'; return renderSlots(); }
+    if (flow.qi >= flow.plan.length) {
+      const m = !flow.presetDeclined && matchState().preset;
+      if (m) { flow.step = 'preset'; return renderPresetShortcut(); }
+      flow.step = 'slots'; return renderSlots();
+    }
     const q = flow.plan[flow.qi];
     const pct = Math.round((flow.qi / flow.plan.length) * 100);
     let body = `<div class="progress"><i style="width:${pct}%"></i></div><h2>${esc(q.q)}</h2>`;
@@ -1012,6 +1017,22 @@
       <div class="small" style="margin-top:7px">Already a preset: <b>${esc(match.name)}</b> — nothing to save.</div>${rows}</div>`;
   }
 
+  function renderPresetShortcut() {
+    const m = matchState();
+    shell(`
+      <div class="card"><span class="tag">USE YOUR PRESET</span>
+        <div style="font-size:20px;font-weight:800;margin-top:10px">${esc(m.name)}</div>
+        <div class="muted small" style="margin-top:4px">Matches this print: ${esc(flow.answers.filamentChoice || '')} · ${esc(flow.answers.speed || 'standard')}${flow.answers.supports ? ' · supports' : ' · no supports'}</div>
+      </div>
+      <button class="btn primary" id="presetDone">Done</button>
+      <button class="btn" id="presetNo">Not this time — answer questions</button>
+    `);
+    document.getElementById('presetDone').onclick = () => { flow = null; screen = 'home'; render(); };
+    document.getElementById('presetNo').onclick = () => {
+      flow.presetDeclined = true; flow.step = 'slots'; render();
+    };
+  }
+
   function renderResults() {
     const slotHtml = !caps().bambu ? '' : flow.slots ? `
       <div class="card"><span class="tag">LIVE SLOTS</span>
@@ -1345,6 +1366,7 @@
       : '<span class="tag warn">ONGOING</span>';
   }
   let editingPresets = false;
+  const expandedPresets = new Set();
   function renderPresets() {
     const processPresets = state.presets.filter(p => p.kind === 'process');
     shell(`
@@ -1352,18 +1374,25 @@
       <div class="card">
         ${processPresets.length ? processPresets.map(p => `
         <div style="padding:12px 0;border-top:1px solid var(--border)">
-          <div class="flexbetween"><div style="font-weight:750">${esc(p.name)}</div>${statusTag(p.status)}</div>
+          <div class="flexbetween" data-toggle-preset="${p.id}" style="cursor:pointer"><div style="font-weight:800">${esc(p.name)}</div><span>${expandedPresets.has(p.id) ? '▾' : '▸'}</span></div>
+          ${expandedPresets.has(p.id) ? `
+          <div class="flexbetween" style="margin-top:8px"><div></div>${statusTag(p.status)}</div>
           <div class="muted small" style="margin-top:5px">${esc(p.filament || '')} · ${esc(p.printer || '')} · ${esc(p.date || '')}</div>
           ${(p.changes || []).map(c => `<div class="row"><span>${esc(c.setting)}</span><span class="v">${esc(c.to)}</span></div>`).join('')}
           <div class="btnrow" style="margin-top:10px">
             <button class="btn" data-export-one="${p.id}">Export</button>
             ${editingPresets ? `<button class="btn" data-delete-preset="${p.id}">Delete</button>` : ''}
-          </div>
+          </div>` : ''}
         </div>`).join('') : '<div class="muted small">None yet. Mark a saved setup Successful to add its preset here.</div>'}
       </div>
       <button class="btn" id="editPresets">${editingPresets ? 'Done editing' : 'Edit'}</button>
       <button class="btn" id="presetsBack">Back</button>
     `);
+    $app.querySelectorAll('[data-toggle-preset]').forEach(el => el.onclick = () => {
+      const id = el.dataset.togglePreset;
+      expandedPresets.has(id) ? expandedPresets.delete(id) : expandedPresets.add(id);
+      render();
+    });
     document.getElementById('editPresets').onclick = () => { editingPresets = !editingPresets; render(); };
     document.getElementById('presetsBack').onclick = () => { screen = 'home'; render(); };
     $app.querySelectorAll('[data-delete-preset]').forEach(b => b.onclick = () => {
