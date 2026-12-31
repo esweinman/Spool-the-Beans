@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.17.0';
+  const APP_VERSION_FALLBACK = '1.18.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1149,7 +1149,7 @@
     const slots = flow.slots.filter(sl => !sl.empty && (!flow.answers.filamentChoice || sl.type.toUpperCase().includes(mat)));
     const ov = document.createElement('div');
     ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99;overflow:auto;padding:16px';
-    ov.innerHTML = `<div class="card" style="max-width:520px;margin:24px auto">
+    ov.innerHTML = `<div class="card" style="max-width:520px;margin:24px auto;background:#151d24">
       <div style="font-weight:800;margin-bottom:8px">Project color ${i + 1}</div>
       <button class="btn" data-pick="" style="text-align:left">Auto</button>
       ${slots.map(sl => `<button class="btn" data-pick="${esc(sl.label)}" style="text-align:left"><span class="swatch" style="background:${esc(sl.colour)}"></span> ${esc(sl.label)} — ${esc(sl.type)}</button>`).join('')}
