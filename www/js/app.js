@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.24';
+  const APP_VERSION_FALLBACK = '1.9.25';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1123,10 +1123,10 @@
       <h2>Live</h2>
       <div id="camBox" style="width:100%;aspect-ratio:16/9;background:#000;border-radius:14px;display:flex;align-items:center;justify-content:center;color:#9fb3b0" class="small">Connecting to camera…</div>
       <p class="sub" id="camHint" style="margin-top:12px">Needs <b>LAN mode liveview</b> ON: printer screen → Settings → LAN Only. Same Wi-Fi as the printer.</p>
-      <div id="camTemps"></div>
+      <div id="camTemps" style="min-height:96px"></div>
       <div id="camAms"></div>
-      <div id="camStatus" class="card muted small">Reading printer status…</div>
-      <button class="btn" id="camRetry">Reconnect camera</button>
+      <div id="camStatus" class="card muted small" style="display:none"></div>
+      <button class="btn" id="camRetry" style="display:none">Reconnect camera</button>
     `);
     const start = () => {
       const cam = cameraPlugin();
@@ -1139,7 +1139,10 @@
       if (cam.addListener) cam.addListener('cameraError', e => {
         const el = document.getElementById('camStatus');
         if (el) if (e.message === 'Live') { const h = document.getElementById('camHint'); if (h) h.style.display = 'none'; }
-        el.innerHTML = e.message === 'Live' ? '<b>Live.</b>' : '<b>Camera error:</b> ' + esc(e.message || 'unknown');
+        const retry = document.getElementById('camRetry');
+        if (e.message === 'Live') { el.style.display = 'none'; if (retry) retry.style.display = 'none'; }
+        else { el.style.display = ''; if (retry) retry.style.display = '';
+          el.innerHTML = '<b>Camera error:</b> ' + esc(e.message || 'unknown'); }
       });
       const r = box.getBoundingClientRect();
       cam.start({
@@ -1169,7 +1172,7 @@
       STBPrinter.readSlots(st).then(res => {
         if (screen !== 'live') return;
         const el = document.getElementById('camStatus');
-        if (!res.ok) { if (el) el.textContent = 'Printer status unavailable: ' + (res.reason || ''); return; }
+        if (!res.ok) { if (el) { el.style.display=''; el.textContent = 'Printer status unavailable: ' + (res.reason || ''); } return; }
         const t = res.temps || {};
         const tempsEl = document.getElementById('camTemps');
         if (tempsEl && t.nozzle != null) tempsEl.innerHTML = `
@@ -1196,7 +1199,7 @@
           <div class="card"><span class="tag">AMS SLOTS IN USE</span>
           ${inUse.map(sl => `<div class="row"><span><span class="swatch" style="background:${esc(sl.colour || '#888')}"></span> <b>${esc(sl.label)}</b> · ${esc(brandName(sl))}</span><span class="v">${esc(colorName(sl.colour) || sl.colour)}</span></div>`).join('')}
           </div>` : '';
-        if (el && !el.innerHTML.includes('Live')) el.innerHTML = '<b>Printer reachable.</b>';
+        
       }).finally(() => { if (screen === 'live') setTimeout(poll, 5000); });
     };
     poll();
