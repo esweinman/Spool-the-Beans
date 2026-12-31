@@ -1,9 +1,11 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.7.0';
+  const APP_VERSION_FALLBACK = '1.7.2';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.7.2', date: '2026-12-31', notes: ['Select multiple STLs: switch plates in the preview. First question asks which plate you are printing (multi-plate 3MF too).'] },
+    { version: '1.7.1', date: '2026-12-31', notes: ['Removed GEOMETRY warning cards; recommendations cover it in the walkthrough.'] },
     { version: '1.7.0', date: '2026-12-31', notes: ['Filament types owned: Add .csv replaces the list from a two-column file (Brand and filament, Color name); colors auto-populate from color name.'] },
     { version: '1.6.9', date: '2026-12-31', notes: ['Export presets (.json): choose any presets, filament or process.'] },
     { version: '1.6.8', date: '2026-12-31', notes: ['Settings: Filament types owned button (between Printer and Filament presets) with color preview swatches; list moved from Presets. Tap a filament to set its color.'] },
@@ -177,11 +179,12 @@
   }
 
   // ---------- Decision flow ----------
-  async function startFlow(parsed) {
+  async function startFlow(parsed, multi) {
     flow = {
       parsed, step: 'mismatch', answers: {}, warnings: [], slots: null, slotsError: null,
       changes: [], alreadyRight: [], converted: null, conversionError: null,
-      projectFilaments: [], knownType: null, pastSetup: null, savedId: null
+      projectFilaments: [], knownType: null, pastSetup: null, savedId: null,
+      multi: multi && multi.length > 1 ? multi : null, plateIdx: 0
     };
     const used = parsed.usedFilaments && parsed.usedFilaments.length ? parsed.usedFilaments : null;
     const src = used || parsed.filaments;
@@ -201,14 +204,18 @@
     render();
   }
 
-  async function handleFile(file) {
+  async function handleFiles(files) {
     try {
-      const buf = await file.arrayBuffer();
-      const head = new Uint8Array(buf.slice(0, 2));
-      const isZip = head[0] === 0x50 && head[1] === 0x4b; // 3MF is a zip, whatever Android named it
-      if (!isZip && !/\.stl$/i.test(file.name)) throw new Error('pick a .3mf or .stl file');
-      const parsed = isZip ? await STBParse.parse3MF(buf, file.name) : STBParse.parseSTL(buf, file.name);
-      startFlow(parsed);
+      const parsedList = [];
+      for (const file of files) {
+        const buf = await file.arrayBuffer();
+        const head = new Uint8Array(buf.slice(0, 2));
+        const isZip = head[0] === 0x50 && head[1] === 0x4b;
+        if (!isZip && !/\.stl$/i.test(file.name)) throw new Error('pick .3mf or .stl files');
+        parsedList.push(isZip ? await STBParse.parse3MF(buf, file.name) : STBParse.parseSTL(buf, file.name));
+      }
+      if (!parsedList.length) return;
+      startFlow(parsedList[0], parsedList);
     } catch (e) {
       toast('Could not read that file: ' + e.message);
     }
@@ -223,6 +230,15 @@
   }
 
   function platePreviewHtml() {
+    if (flow && flow.multi) {
+      const idx = Math.min(flow.plateIdx || 0, flow.multi.length - 1);
+      return `<div class="card"><span class="tag">PREVIEW</span>
+        <canvas id="previewCanvas" style="width:100%;height:280px;display:block;cursor:pointer;margin-top:10px"></canvas>
+        <div class="muted small" style="text-align:center">Tap to open 3D</div>
+        <div class="btnrow" style="margin-top:10px">${flow.multi.map((m, i) =>
+          `<button class="btn${i === idx ? ' primary' : ''}" data-plate="${i}">Plate ${i + 1}</button>`).join('')}</div>
+      </div>`;
+    }
     const plates = flow && flow.parsed && flow.parsed.plates;
     if (!plates || !plates.length) {
       if (flow && flow.parsed && flow.parsed.kind === 'stl' && flow.parsed.mesh && flow.parsed.mesh.length)
@@ -240,7 +256,9 @@
   }
   function bindPlateSwitcher() {
     $app.querySelectorAll('[data-plate]').forEach(b => b.onclick = () => {
-      flow.plateIdx = +b.dataset.plate; render();
+      flow.plateIdx = +b.dataset.plate;
+      if (flow.multi) flow.parsed = flow.multi[flow.plateIdx];
+      render();
     });
     const img = document.getElementById('previewImg');
     if (img) img.onclick = open3DViewer;
@@ -464,8 +482,16 @@
 
   // Question plan depends on file + history. Known print type (seen in saved
   // history) branches on past solutions; new type gets simple questions.
-  function questionPlan() {
+  function questionPlan(skipPlate) {
     const qs = [];
+    const plateCount = flow.multi ? flow.multi.length
+      : (flow.parsed && flow.parsed.plates ? flow.parsed.plates.length : 0);
+    if (!skipPlate && plateCount > 1) {
+      qs.push({ id: 'plate', q: 'Which plate are you printing?', type: 'plate',
+        options: Array.from({ length: plateCount }, (_, i) => ({
+          v: String(i), label: 'Plate ' + (i + 1),
+          sub: flow.multi ? flow.multi[i].fileName : '' })) });
+    }
     const p = flow.parsed;
     const fileSaysFilament = p && flow.projectFilaments.length && flow.projectFilaments.some(f => f.type);
     if (!fileSaysFilament) qs.push({ id: 'filament', q: 'What filament, and how many?', type: 'filament' });
@@ -532,9 +558,9 @@
     const pct = Math.round((flow.qi / flow.plan.length) * 100);
     let body = `<div class="progress"><i style="width:${pct}%"></i></div><h2>${esc(q.q)}</h2>`;
     if (flow.qi === 0) body += platePreviewHtml();
-    if (flow.geoFlags && flow.geoFlags.length && flow.qi === 0)
-      body += flow.geoFlags.map(f => `<div class="card warn"><span class="tag warn">GEOMETRY</span><div class="small" style="margin-top:7px">${esc(f.text)}</div></div>`).join('');
-    if (q.type === 'supports') {
+    if (q.type === 'plate') {
+      body += q.options.map(o => `<button class="opt" data-plateq="${esc(o.v)}">${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('');
+    } else if (q.type === 'supports') {
       const projType = (flow.projectFilaments[0] && flow.projectFilaments[0].type) || '';
       const ifaceOptions = state.filaments.filter(f => !projType || f.material !== projType);
       body += q.options.map(o => `<button class="opt" data-sup="${esc(o.v)}">${esc(o.label)}${o.rec ? ' <span style="background:#f5c518;color:#111;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;vertical-align:2px">RECOMMENDED</span>' : ''}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('');
@@ -593,7 +619,14 @@
     if (flow.qi > 0) body += `<button class="btn" id="qBack">Back</button>`;
     shell(body);
     bindPlateSwitcher();
-    $app.querySelectorAll('.opt').forEach(b => b.onclick = () => {
+    $app.querySelectorAll('[data-plateq]').forEach(b => b.onclick = () => {
+      flow.plateIdx = +b.dataset.plateq;
+      flow.answers.plate = b.dataset.plateq;
+      if (flow.multi) flow.parsed = flow.multi[flow.plateIdx];
+      flow.plan = [q, ...questionPlan(true)];
+      flow.qi = 1; render();
+    });
+    $app.querySelectorAll('.opt[data-v]').forEach(b => b.onclick = () => {
       flow.answers[q.id] = b.dataset.v;
       flow.qi++; render();
     });
@@ -897,9 +930,7 @@
       ${platePreviewHtml()}
       ${flow.warnings.map(w => `<div class="card bad"><span class="tag bad">MAPPING WARNING</span><div class="small" style="margin-top:7px">${esc(w)}</div></div>`).join('')}
       ${slotHtml}
-      ${(() => { const a = flow.answers || {}; const left = (flow.geoFlags || []).filter(f =>
-        !(f.id === 'overhang' && a.supports) && !(['flat','tall','thin'].includes(f.id) && a.brim));
-        return left.map(f => `<div class="card warn"><span class="tag warn">GEOMETRY</span><div class="small" style="margin-top:7px">${esc(f.text)}</div></div>`).join(''); })()}
+      ${(flow.geoFlags || []).filter(f => f.id === 'too-big').map(f => `<div class="card bad"><span class="tag bad">TOO BIG</span><div class="small" style="margin-top:7px">${esc(f.text)}</div></div>`).join('')}
       <h2>Your changes</h2>
       <p class="sub">${caps().bambu ? 'Grouped by Bambu Studio tab' : 'Grouped by setting type'}</p>
       ${flow.changes.length ? changesByTab(flow.changes).map(g => `
@@ -1705,7 +1736,7 @@
   }
 
   document.getElementById('fileInput').addEventListener('change', e => {
-    if (e.target.files[0]) handleFile(e.target.files[0]);
+    if (e.target.files.length) handleFiles([...e.target.files]);
     e.target.value = '';
   });
   document.getElementById('csvInput').addEventListener('change', e => {
