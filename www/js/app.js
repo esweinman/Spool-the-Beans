@@ -1,9 +1,12 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.0';
+  const APP_VERSION_FALLBACK = '1.9.3';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
+    { version: '1.9.2', date: '2026-12-31', notes: ['Switching tabs keeps your setup; Home returns to it. Only Reset clears it.'] },
+    { version: '1.9.1', date: '2026-12-31', notes: ['Which plate: Next button uses the plate you are viewing in the preview.'] },
     { version: '1.9.0', date: '2026-12-31', notes: ['Live tab: watch the printer camera over your local network (needs LAN mode liveview ON on the printer).'] },
     { version: '1.8.0', date: '2026-12-31', notes: ['Print colors: only slots of the chosen material; auto-mapped colors (e.g. A2 grey) show in labels and preview immediately.'] },
     { version: '1.7.9', date: '2026-12-31', notes: ['Choose filament RECOMMENDED option is your calibrated filament preset and picks it explicitly.'] },
@@ -158,7 +161,7 @@
       </nav>`;
     $app.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => {
       if (screen === 'live' && b.dataset.nav !== 'live') stopCamera();
-      screen = b.dataset.nav; render();
+      screen = b.dataset.nav === 'home' && flow ? 'flow' : b.dataset.nav; render();
     });
   }
 
@@ -589,7 +592,7 @@
     let body = `<div class="progress"><i style="width:${pct}%"></i></div><h2>${esc(q.q)}</h2>`;
     if (flow.qi === 0) body += platePreviewHtml();
     if (q.type === 'plate') {
-      body += q.options.map(o => `<button class="opt" data-plateq="${esc(o.v)}">${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('');
+      body += `<button class="btn primary" id="plateNext">Next — print Plate ${(flow.plateIdx || 0) + 1}</button>`;
     } else if (q.type === 'supports') {
       const projType = (flow.projectFilaments[0] && flow.projectFilaments[0].type) || '';
       const ifaceOptions = state.filaments.filter(f => !projType || f.material !== projType);
@@ -669,13 +672,13 @@
     shell(body);
     bindPlateSwitcher();
     document.getElementById('qReset').onclick = () => { flow = null; screen = 'home'; render(); };
-    $app.querySelectorAll('[data-plateq]').forEach(b => b.onclick = () => {
-      flow.plateIdx = +b.dataset.plateq;
-      flow.answers.plate = b.dataset.plateq;
-      if (flow.multi) flow.parsed = flow.multi[flow.plateIdx];
+    const plateNext = document.getElementById('plateNext');
+    if (plateNext) plateNext.onclick = () => {
+      flow.answers.plate = String(flow.plateIdx || 0);
+      if (flow.multi) flow.parsed = flow.multi[flow.plateIdx || 0];
       flow.plan = [q, ...questionPlan(true)];
       flow.qi = 1; render();
-    });
+    };
     $app.querySelectorAll('.opt[data-v]').forEach(b => b.onclick = () => {
       flow.answers[q.id] = b.dataset.v;
       flow.qi++; render();
@@ -824,7 +827,11 @@
     const add = (tab, setting, from, to) => {
       const normEq = v => String(v).toLowerCase().trim()
         .replace(/^no ironing$/, 'none').replace(/\s*(mm\/s|mm|%)$/, '');
-      if (from != null && normEq(from) === normEq(to)) already.push(`${setting}: ${to}`);
+      if (from != null && normEq(from) === normEq(to)) {
+        already.push(`${setting}: ${to}`);
+        if (a.speed && a.speed !== 'standard')
+          changes.push({ tab, setting, from: 'already in file', to: String(to) });
+      }
       else changes.push({ tab, setting, from: from == null ? '' : String(from), to: String(to) });
     };
     const get = k => (s && s[k] != null ? (Array.isArray(s[k]) ? s[k][0] : s[k]) : null);
@@ -858,7 +865,10 @@
           if (changes.some(x => x.setting === c.setting)) continue;
           const cur = keyFor[c.setting] ? get(keyFor[c.setting]) : null;
           const norm = v => String(v == null ? '' : v).toLowerCase().replace(/\s*(mm\/s|mm|%)\s*$/, '').trim();
-          if (cur != null && norm(cur) === norm(c.to)) already.push(`${c.setting}: ${c.to}`);
+          if (cur != null && norm(cur) === norm(c.to)) {
+            already.push(`${c.setting}: ${c.to}`);
+            changes.push({ ...c, from: 'already in file' });
+          }
           else changes.push({ ...c, from: cur != null ? String(cur) : c.from });
         }
       }
@@ -866,7 +876,11 @@
         add('Quality', 'Layer height', get('layer_height'), '0.28');
         add('Quality', 'Ironing', get('ironing_type'), 'none');
         add('Strength', 'Sparse infill density', get('sparse_infill_density'), '8%');
+        add('Strength', 'Sparse infill pattern', get('sparse_infill_pattern'), 'grid');
+        add('Strength', 'Top shell layers', get('top_shell_layers'), '3');
+        add('Strength', 'Bottom shell layers', get('bottom_shell_layers'), '3');
         add('Speed', 'Outer wall speed', get('outer_wall_speed'), '80');
+        add('Speed', 'Initial layer speed', get('initial_layer_speed'), '60');
       }
     } else if (a.speed === 'fine') {
       add('Quality', 'Layer height', get('layer_height'), '0.12');
@@ -1086,6 +1100,10 @@
         box.textContent = 'Add printer IP + LAN code in Settings → Printer connection.';
         return;
       }
+      if (cam.addListener) cam.addListener('cameraError', e => {
+        const el = document.getElementById('camStatus');
+        if (el) el.innerHTML = '<b>Camera error:</b> ' + esc(e.message || 'unknown');
+      });
       const r = box.getBoundingClientRect();
       cam.start({
         url: `rtsps://bblp:${st.printerAccessCode.trim()}@${st.printerIp.trim()}:322/streaming/live/1`,
