@@ -45,6 +45,7 @@ jobs:
           # Version/distribution match android/gradle/wrapper/gradle-wrapper.properties.
           mkdir -p "$RUNNER_TEMP/wrapper-gen"
           cd "$RUNNER_TEMP/wrapper-gen"
+          touch settings.gradle
           gradle wrapper --gradle-version 8.2.1 --distribution-type all
           cp gradle/wrapper/gradle-wrapper.jar \
             "$GITHUB_WORKSPACE/android/gradle/wrapper/gradle-wrapper.jar"
