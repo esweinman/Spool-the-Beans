@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.62';
+  const APP_VERSION_FALLBACK = '1.10.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -603,6 +603,12 @@
     const detailed = density > 800 || slopeFrac > 0.45 || displayPart;
     // Nozzle advice: only when a swap clearly pays off.
     flow.nozzleAdvice = '';
+    flow.plateAdvice = '';
+    const flatBottom = slopeFrac < 0.15 && maxDim > 60;
+    if (displayPart && flatBottom)
+      flow.plateAdvice = 'Smooth PEI if you have it — the bottom is a visible flat face and smooth leaves it glossy/flat instead of stippled. PLA needs no glue on smooth; PETG/TPU need a glue-stick barrier or they can tear the sheet.';
+    else if (maxDim && maxDim < 40)
+      flow.plateAdvice = 'Small footprint: smooth PEI grips small parts hardest. On textured, add a brim if it detaches. PETG/TPU on smooth need glue as a release barrier.';
     if (maxDim && maxDim < 40 && detailed)
       flow.nozzleAdvice = 'A 0.2 nozzle would sharpen this — small detailed model, features near the 0.4 line width. Costs ~2x print time, weaker bonding, clogs easily; plain PLA only, no silk/marble/CF.';
     else if (maxDim > 180 && !detailed && functionalPart)
@@ -1137,6 +1143,7 @@
         ${g.items.map(c => `<div class="row"><span>${esc(c.setting)}</span><span class="v">${c.from ? `<span class="muted">${esc(c.from)} →</span> ` : ''}${esc(c.to)}</span></div>`).join('')}
         </div>`).join('')
         : '<div class="card">No changes needed from your answers.</div>'}
+      ${flow.plateAdvice ? `<div class="card"><span class="tag">PLATE</span><div class="small" style="margin-top:7px">${esc(flow.plateAdvice)}</div></div>` : ''}
       ${flow.nozzleAdvice ? `<div class="card"><span class="tag">NOZZLE</span><div class="small" style="margin-top:7px">${esc(flow.nozzleAdvice)}</div></div>` : ''}
       ${presetCardHtml()}
       ${flow.converted ? '<button class="btn" id="dlConverted2">Download converted 3MF</button>' : ''}
