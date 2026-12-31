@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.7.2';
+  const APP_VERSION_FALLBACK = '1.7.3';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.7.3', date: '2026-12-31', notes: ['Reset button in the walkthrough clears the upload so you can pick again.'] },
     { version: '1.7.2', date: '2026-12-31', notes: ['Select multiple STLs: switch plates in the preview. First question asks which plate you are printing (multi-plate 3MF too).'] },
     { version: '1.7.1', date: '2026-12-31', notes: ['Removed GEOMETRY warning cards; recommendations cover it in the walkthrough.'] },
     { version: '1.7.0', date: '2026-12-31', notes: ['Filament types owned: Add .csv replaces the list from a two-column file (Brand and filament, Color name); colors auto-populate from color name.'] },
@@ -263,7 +264,7 @@
     const img = document.getElementById('previewImg');
     if (img) img.onclick = open3DViewer;
     const pc = document.getElementById('previewCanvas');
-    if (pc) { pc.onclick = openSTLViewer; renderSTL(pc, flow.parsed.mesh, 0.9, 0.7, 1); }
+    if (pc) { pc.onclick = openSTLViewer; renderSTL(pc, flow.parsed.mesh, -0.9, 0.7, 1); }
   }
 
 
@@ -357,7 +358,7 @@
     document.body.appendChild(modal);
     modal.onclick = e => { if (e.target === modal) modal.remove(); };
     const cv = modal.querySelector('#stlCanvas');
-    let ax = 0.9, ay = 0.7, zoom = 1;
+    let ax = -0.9, ay = 0.7, zoom = 1;
     const draw = () => renderSTL(cv, mesh, ax, ay, zoom);
     draw();
     const pointers = new Map();
@@ -405,7 +406,7 @@
     document.body.appendChild(modal);
     modal.onclick = e => { if (e.target === modal) modal.remove(); };
     const palette = (parsed.settings && parsed.settings.filament_colour) || ['#14b8a6'];
-    let ax = 0.9, ay = 0.7, zoom = 1, tx = 0, ty = 0;
+    let ax = -0.9, ay = 0.7, zoom = 1, tx = 0, ty = 0;
     const cv = modal.querySelector('#viewerCanvas');
     const wrap = modal.querySelector('#viewerWrap');
     const img = modal.querySelector('#viewerImg');
@@ -617,8 +618,10 @@
         <button class="btn primary" id="qNext">Next</button>`;
     }
     if (flow.qi > 0) body += `<button class="btn" id="qBack">Back</button>`;
+    body += `<button class="btn" id="qReset">Reset — pick a different file</button>`;
     shell(body);
     bindPlateSwitcher();
+    document.getElementById('qReset').onclick = () => { flow = null; screen = 'home'; render(); };
     $app.querySelectorAll('[data-plateq]').forEach(b => b.onclick = () => {
       flow.plateIdx = +b.dataset.plateq;
       flow.answers.plate = b.dataset.plateq;
