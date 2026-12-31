@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.52';
+  const APP_VERSION_FALLBACK = '1.9.53';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -608,12 +608,19 @@
     if (q.type === 'plate') {
       body += `<button class="btn primary" id="plateNext">Next — print Plate ${(flow.plateIdx || 0) + 1}</button>`;
     } else if (q.type === 'supports') {
-      const projType = (flow.projectFilaments[0] && flow.projectFilaments[0].type) || '';
-      const ifaceOptions = state.filaments.filter(f => !projType || f.material !== projType);
+      const chosen = state.filaments.find(f => f.name === flow.answers.filamentChoice);
+      const projType = (chosen && chosen.material) ||
+        (flow.projectFilaments[0] && flow.projectFilaments[0].type) || '';
+      const ifaceMats = ['PETG', 'PLA', 'TPU', 'ABS'];
+      const ifaceOptions = ifaceMats.map(m => {
+        const cal = state.presets.find(x => x.kind === 'filament' &&
+          /calibrated/i.test(x.name) && x.name.toLowerCase().includes(m.toLowerCase()));
+        return { name: cal ? cal.name : m, material: m, cal: !!cal };
+      }).sort((a, b) => (b.cal - a.cal));
       body += q.options.map(o => `<button class="opt" data-sup="${esc(o.v)}">${esc(o.label)}${o.rec ? ' <span style="background:#f5c518;color:#111;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;vertical-align:2px">RECOMMENDED</span>' : ''}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('');
       body += `<label class="f">Support interface filament (optional)</label>
         <select id="qIface"><option value="">None — same as model</option>
-        ${ifaceOptions.map(f => `<option value="${esc(f.name)}">${esc(f.name)}</option>`).join('')}</select>
+        ${ifaceOptions.map(f => `<option value="${esc(f.name)}">${esc(f.name)}${f.material !== projType && f.cal && !ifaceOptions.some(x => x.material !== projType && x.cal && ifaceOptions.indexOf(x) < ifaceOptions.indexOf(f)) ? ' — RECOMMENDED' : ''}</option>`).join('')}</select>
         <div class="small muted" style="margin-top:6px">Different material than the model = supports break away cleanly.</div>
         <button class="btn primary" id="supNext" disabled>Next</button>`;
     } else if (q.type === 'choice') {
