@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.5.0';
+  const APP_VERSION_FALLBACK = '1.5.1';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.5.1', date: '2026-12-30', notes: ['Choose filament second choice is now a different material (e.g. PETG when the recommendation is PLA), not another PLA.'] },
     { version: '1.5.0', date: '2026-12-30', notes: ['New Choose filament step before results: recommended filament (yellow badge), a fine second choice, or pick from the full list. Live slots no longer show -1% remaining.'] },
     { version: '1.4.8', date: '2026-12-30', notes: ['Walkthrough now says to use the serial number from the Bambu Lab X2D row. LAN code fields get an eye icon to show what you typed.'] },
     { version: '1.4.7', date: '2026-12-30', notes: ['Connection walkthrough simplified to 2 steps: IP + access code fields right under Step 1 (same printer page), serial under Step 2.'] },
@@ -320,7 +321,9 @@
         projPreset.toLowerCase().includes(x.filament.toLowerCase().split(' ')[0]));
       const sameMat = state.filaments.filter(f => !projType || f.material === projType);
       const recName = (cal && cal.filament) || (sameMat[0] && sameMat[0].name) || state.filaments[0].name;
-      const second = sameMat.find(f => f.name !== recName) || state.filaments.find(f => f.name !== recName);
+      const recMat = (state.filaments.find(f => f.name === recName) || {}).material || projType;
+      const second = state.filaments.find(f => f.name !== recName && f.material !== recMat)
+        || state.filaments.find(f => f.name !== recName);
       const rest = state.filaments.filter(f => f.name !== recName && (!second || f.name !== second.name));
       body += `<button class="opt" data-fil="${esc(recName)}">${esc(recName)} <span style="background:#f5c518;color:#111;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;vertical-align:2px">RECOMMENDED</span><small>${cal ? 'Your calibrated preset: ' + esc(cal.name) : 'Best match for this file'}</small></button>`;
       if (second) body += `<button class="opt" data-fil="${esc(second.name)}">${esc(second.name)}<small>Fine second choice</small></button>`;
