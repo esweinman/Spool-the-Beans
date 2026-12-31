@@ -171,6 +171,9 @@ public class CameraPlugin extends Plugin {
                         req = req.replace("rtsp://127.0.0.1:" + localPort,
                                           "rtsps://" + host + ":" + port);
                         lastRequest = req;
+                        JSObject d = new JSObject();
+                        d.put("message", ">> " + req.split("\r\n")[0]);
+                        notifyListeners("cameraError", d);
                         if (digestNonce != null && !req.contains("Authorization:"))
                             req = addDigest(req);
                         sout.write(req.getBytes("UTF-8")); sout.flush();
@@ -181,6 +184,9 @@ public class CameraPlugin extends Plugin {
             while (true) {
                 String headers = readHeaders(sin);
                 if (headers == null) break;
+                JSObject d2 = new JSObject();
+                d2.put("message", "<< " + headers.split("\r\n")[0]);
+                notifyListeners("cameraError", d2);
                 if (headers.contains(" 401") && lastRequest != null) {
                     java.util.regex.Matcher m = java.util.regex.Pattern
                         .compile("realm=\"([^\"]*)\".*nonce=\"([^\"]*)\"", java.util.regex.Pattern.DOTALL)
