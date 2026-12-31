@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.7.3';
+  const APP_VERSION_FALLBACK = '1.7.4';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.7.4', date: '2026-12-31', notes: ['3D preview now shows the top of the model, not the underside.'] },
     { version: '1.7.3', date: '2026-12-31', notes: ['Reset button in the walkthrough clears the upload so you can pick again.'] },
     { version: '1.7.2', date: '2026-12-31', notes: ['Select multiple STLs: switch plates in the preview. First question asks which plate you are printing (multi-plate 3MF too).'] },
     { version: '1.7.1', date: '2026-12-31', notes: ['Removed GEOMETRY warning cards; recommendations cover it in the walkthrough.'] },
@@ -264,7 +265,7 @@
     const img = document.getElementById('previewImg');
     if (img) img.onclick = open3DViewer;
     const pc = document.getElementById('previewCanvas');
-    if (pc) { pc.onclick = openSTLViewer; renderSTL(pc, flow.parsed.mesh, -0.9, 0.7, 1); }
+    if (pc) { pc.onclick = openSTLViewer; renderSTL(pc, flow.parsed.mesh, 0.9, 0.7, 1); }
   }
 
 
@@ -335,9 +336,9 @@
     const sx = s / Math.max(1, aspect), sy = s * Math.min(1, aspect);
     // column-major: scale * Rx * Rz, with y/z swap so model Z is up
     const m = new Float32Array([
-      sx*cb, sy*ca*sb, -sa*sb, 0,
-      -sx*sb, sy*ca*cb, -sa*cb, 0,
-      0, sy*sa, ca, 0,
+      sx*cb, sy*ca*sb, sa*sb, 0,
+      -sx*sb, sy*ca*cb, sa*cb, 0,
+      0, sy*sa, -ca, 0,
       0, 0, 0, 1
     ]);
     gl.uniformMatrix4fv(gl.getUniformLocation(prog, 'm'), false, m);
@@ -358,7 +359,7 @@
     document.body.appendChild(modal);
     modal.onclick = e => { if (e.target === modal) modal.remove(); };
     const cv = modal.querySelector('#stlCanvas');
-    let ax = -0.9, ay = 0.7, zoom = 1;
+    let ax = 0.9, ay = 0.7, zoom = 1;
     const draw = () => renderSTL(cv, mesh, ax, ay, zoom);
     draw();
     const pointers = new Map();
@@ -406,7 +407,7 @@
     document.body.appendChild(modal);
     modal.onclick = e => { if (e.target === modal) modal.remove(); };
     const palette = (parsed.settings && parsed.settings.filament_colour) || ['#14b8a6'];
-    let ax = -0.9, ay = 0.7, zoom = 1, tx = 0, ty = 0;
+    let ax = 0.9, ay = 0.7, zoom = 1, tx = 0, ty = 0;
     const cv = modal.querySelector('#viewerCanvas');
     const wrap = modal.querySelector('#viewerWrap');
     const img = modal.querySelector('#viewerImg');
