@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.57';
+  const APP_VERSION_FALLBACK = '1.9.58';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -690,7 +690,9 @@
       const recPreset = state.presets.find(x => x.kind === 'filament' && /calibrated/i.test(x.name) &&
         x.name.toLowerCase().startsWith(recName.split(' ')[0].toLowerCase()));
       body += `<button class="opt" data-fil="${esc(recName)}" data-preset="${esc(recPreset ? recPreset.name : '')}">${esc(recPreset ? recPreset.name : recName)} <span style="background:#f5c518;color:#111;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;vertical-align:2px">RECOMMENDED</span><small>${esc(recWhy)}</small></button>`;
-      if (second) body += `<button class="opt" data-fil="${esc(second.name)}">${esc(second.name)}<small>Fine second choice</small></button>`;
+      const secondPreset = second && state.presets.find(x => x.kind === 'filament' && /calibrated/i.test(x.name) &&
+        x.name.toLowerCase().startsWith(second.name.split(' ')[0].toLowerCase()));
+      if (second) body += `<button class="opt" data-fil="${esc(second.name)}" data-preset="${esc(secondPreset ? secondPreset.name : '')}">${esc(secondPreset ? secondPreset.name : second.name)}<small>Fine second choice</small></button>`;
       body += `<button class="opt" id="filListBtn">Choose from list<small>Pick a different filament</small></button>
         <div id="filList" style="display:none">
           <label class="f">Filament</label>
