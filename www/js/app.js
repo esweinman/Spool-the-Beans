@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.19.0';
+  const APP_VERSION_FALLBACK = '1.20.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -739,7 +739,7 @@
         return fil ? { name: fil.name, preset: preset.name } : null;
       };
       if (flexible && byMat('TPU')) { recName = byMat('TPU').name; recWhy = 'Flexible part — TPU'; }
-      else if (functional && byMat('PETG')) {
+      else if (functional && !decorative && byMat('PETG')) {
         const c = calFor('PETG');
         recName = c ? c.name : byMat('PETG').name;
         recWhy = c ? 'Functional part — your calibrated PETG: ' + c.preset : 'Functional part — PETG for strength/heat';
