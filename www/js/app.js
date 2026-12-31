@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.2.0';
+  const APP_VERSION_FALLBACK = '1.3.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.3.0', date: '2026-12-30', notes: ['Printer is now a preset: it lives at the top of the Presets page (tap to edit model, nozzle, plate, build volume, or change printer). Presets page is grouped into cards: Printer, Filament presets, Process presets, Filament types. Settings is slimmed down to printer connection + app version/changelog.'] },
     { version: '1.2.0', date: '2026-12-30', notes: ['Updates are fully in-app: a popup on open when a new version exists, download with progress inside the app, then Android\'s install confirm. No browser, no Downloads folder.'] },
     { version: '1.1.0', date: '2026-12-28', notes: ['First-run printer picker: pick your printer from a searchable list before anything else; change it later in Settings. Printer-specific logic (live slots, AMS/aux mapping, Bambu Studio tabs, 3MF conversion) now applies only where your printer has that feature. Removed no-file mode.'] },
     { version: '1.0.0', date: '2026-12-28', notes: ['First full build: upload 3MF/STL, printer-mismatch comparison + conversion, smart branching, live AMS/external slot check, changes by Bambu Studio tab, history with success/failure learning loop, Presets page, editable filament types and presets, preset file import/export, update check on open.'] }
@@ -94,7 +95,7 @@
 
   function shell(body) {
     const navBtn = (id, icon, label) =>
-      `<button class="${screen === id || (id === 'home' && screen === 'flow') || (id === 'history' && screen === 'setup') ? 'on' : ''}" data-nav="${id}">${icon}${label}</button>`;
+      `<button class="${screen === id || (id === 'home' && screen === 'flow') || (id === 'history' && screen === 'setup') || (id === 'presets' && (screen === 'presetEdit' || screen === 'filamentEdit' || screen === 'printerEdit')) ? 'on' : ''}" data-nav="${id}">${icon}${label}</button>`;
     $app.innerHTML = `
       <header class="top">
         <div class="logo">Spool the Beans<span>!</span></div>
@@ -629,23 +630,41 @@
       : '<span class="tag warn">ONGOING</span>';
   }
   function renderPresets() {
-    shell(`
-      <h2>Presets</h2>
-      <p class="sub">Ongoing new presets and calibrated presets. Status updates from print outcomes.</p>
-      ${state.presets.map(p => `
-        <div class="card listitem" data-preset="${p.id}">
+    const ps = state.settings;
+    const presetRow = p => `
+        <div class="listitem" data-preset="${p.id}" style="padding:12px 0;border-top:1px solid var(--border)">
           <div class="flexbetween"><div style="font-weight:750">${esc(p.name)}</div>${statusTag(p.status)}</div>
           <div class="muted small" style="margin-top:5px">${esc(p.filament || '')} · ${esc(p.printer || '')} · ${esc(p.date || '')}${p.linkedSetups && p.linkedSetups.length ? ` · ${p.linkedSetups.length} linked setup(s)` : ''}</div>
-        </div>`).join('')}
+        </div>`;
+    const filamentPresets = state.presets.filter(p => p.kind !== 'process');
+    const processPresets = state.presets.filter(p => p.kind === 'process');
+    shell(`
+      <h2>Printer</h2>
+      <div class="card listitem" id="printerCard">
+        <div class="flexbetween"><div style="font-weight:750">${esc(ps.printerLabel)}</div><span class="tag good">SAVED</span></div>
+        <div class="muted small" style="margin-top:5px">${esc(ps.printerModel)}${ps.nozzle ? ' · ' + esc(ps.nozzle) + (ps.nozzleType ? ' ' + esc(ps.nozzleType) : '') : ''}${ps.plate ? ' · ' + esc(ps.plate) : ''} · ${ps.buildVolume.x} × ${ps.buildVolume.y} × ${ps.buildVolume.z} mm</div>
+      </div>
+      <h2>Filament presets</h2>
+      <div class="card">
+        <p class="sub" style="margin-top:0">Calibrated and ongoing filament presets. Status updates from print outcomes.</p>
+        ${filamentPresets.length ? filamentPresets.map(presetRow).join('') : '<div class="muted small">None yet.</div>'}
+      </div>
+      <h2>Process presets</h2>
+      <div class="card">
+        ${processPresets.length ? processPresets.map(presetRow).join('') : '<div class="muted small">None yet.</div>'}
+      </div>
       <button class="btn primary" id="addPreset">Add preset</button>
       <button class="btn" id="importPreset">Import preset file (.json)</button>
       <h2>Filament types</h2>
-      ${state.filaments.map(f => `
-        <div class="card listitem" data-filament="${f.id}">
+      <div class="card">
+        ${state.filaments.map(f => `
+        <div class="listitem" data-filament="${f.id}" style="padding:12px 0;border-top:1px solid var(--border)">
           <div class="flexbetween"><div style="font-weight:700">${esc(f.name)}</div><span class="muted small">${esc(f.material)}</span></div>
         </div>`).join('')}
+      </div>
       <button class="btn" id="addFilament">Add filament type</button>
     `);
+    document.getElementById('printerCard').onclick = () => { screen = 'printerEdit'; render(); };
     $app.querySelectorAll('[data-preset]').forEach(c => c.onclick = () => { editingPresetId = c.dataset.preset; screen = 'presetEdit'; render(); });
     $app.querySelectorAll('[data-filament]').forEach(c => c.onclick = () => { editingFilamentId = c.dataset.filament; screen = 'filamentEdit'; render(); });
     document.getElementById('addPreset').onclick = () => {
@@ -840,41 +859,28 @@
     window.scrollTo(0, 0);
   }
 
-  // ---------- Settings ----------
-  function renderSettings() {
+
+  function renderPrinterEdit() {
     const s = state.settings;
     shell(`
-      <h2>Settings</h2>
-      <label class="f">Printer (saved preset)</label><input type="text" id="sLabel" value="${esc(s.printerLabel)}">
-      <label class="f">Printer model${caps().bambu ? ' (as in 3MF files)' : ''}</label><input type="text" id="sModel" value="${esc(s.printerModel)}">
-      <button class="btn" id="changePrinter">Change printer</button>
-      <label class="f">Nozzle size</label><input type="text" id="sNozzle" value="${esc(s.nozzle)}">
-      <label class="f">Nozzle type</label><input type="text" id="sNozzleType" value="${esc(s.nozzleType)}">
-      ${caps().bambu ? `<label class="f">Plate</label><input type="text" id="sPlate" value="${esc(s.plate)}">
-      <label class="f">Plate name in Bambu Studio</label><input type="text" id="sPlateConfig" value="${esc(s.plateConfig)}">` : ''}
-      <label class="f">Build volume X × Y × Z (mm)</label>
-      <div style="display:flex;gap:8px">
-        <input type="number" id="sBvX" value="${s.buildVolume.x}">
-        <input type="number" id="sBvY" value="${s.buildVolume.y}">
-        <input type="number" id="sBvZ" value="${s.buildVolume.z}">
-      </div>
-      ${caps().bambu && caps().ams ? `<h2>Printer connection (live slots)</h2>
-      <p class="sub">From the printer screen: network settings show IP and access code; serial is in device info. Read-only.</p>
-      <label class="f">Printer IP</label><input type="text" id="sIp" value="${esc(s.printerIp)}" placeholder="192.168.1.x">
-      <label class="f">Serial number</label><input type="text" id="sSerial" value="${esc(s.printerSerial)}">
-      <label class="f">LAN access code</label><input type="password" id="sCode" value="${esc(s.printerAccessCode)}">
-      <button class="btn" id="testPrinter">Test printer connection</button>
-      <div id="testResult"></div>` : ''}
-      <button class="btn primary" id="saveSettings">Save settings</button>
-      <h2>Version</h2>
+      <h2>Printer preset</h2>
       <div class="card">
-        <div class="row"><span class="k">App version</span><span class="v">${esc(appVersion)}</span></div>
-        <button class="btn" id="checkUpdate">Check for update</button>
-        <div id="updateResult"></div>
+        <label class="f">Name</label><input type="text" id="sLabel" value="${esc(s.printerLabel)}">
+        <label class="f">Model${caps().bambu ? ' (as in 3MF files)' : ''}</label><input type="text" id="sModel" value="${esc(s.printerModel)}">
+        <button class="btn" id="changePrinter">Change printer</button>
+        <label class="f">Nozzle size</label><input type="text" id="sNozzle" value="${esc(s.nozzle)}">
+        <label class="f">Nozzle type</label><input type="text" id="sNozzleType" value="${esc(s.nozzleType)}">
+        ${caps().bambu ? `<label class="f">Plate</label><input type="text" id="sPlate" value="${esc(s.plate)}">
+        <label class="f">Plate name in Bambu Studio</label><input type="text" id="sPlateConfig" value="${esc(s.plateConfig)}">` : ''}
+        <label class="f">Build volume X × Y × Z (mm)</label>
+        <div style="display:flex;gap:8px">
+          <input type="number" id="sBvX" value="${s.buildVolume.x}">
+          <input type="number" id="sBvY" value="${s.buildVolume.y}">
+          <input type="number" id="sBvZ" value="${s.buildVolume.z}">
+        </div>
       </div>
-      <h2>Changelog</h2>
-      ${CHANGELOG.map(c => `<div class="card"><b>${esc(c.version)}</b> <span class="muted small">${esc(c.date)}</span>
-        ${c.notes.map(n => `<div class="small" style="margin-top:6px">${esc(n)}</div>`).join('')}</div>`).join('')}
+      <button class="btn primary" id="savePrinter">Save printer preset</button>
+      <button class="btn" id="backPresets2">Back</button>
     `);
     const collect = () => {
       s.printerLabel = document.getElementById('sLabel').value.trim();
@@ -886,20 +892,52 @@
       const plateCfgEl = document.getElementById('sPlateConfig');
       if (plateCfgEl) s.plateConfig = plateCfgEl.value.trim();
       s.buildVolume = { x: +document.getElementById('sBvX').value || 256, y: +document.getElementById('sBvY').value || 256, z: +document.getElementById('sBvZ').value || 256 };
-      const ipEl = document.getElementById('sIp');
-      if (ipEl) {
-        s.printerIp = ipEl.value.trim();
-        s.printerSerial = document.getElementById('sSerial').value.trim();
-        s.printerAccessCode = document.getElementById('sCode').value.trim();
-      }
     };
-    document.getElementById('saveSettings').onclick = () => { collect(); save(); toast('Settings saved'); render(); };
+    document.getElementById('savePrinter').onclick = () => { collect(); save(); toast('Printer preset saved'); screen = 'presets'; render(); };
     document.getElementById('changePrinter').onclick = () => {
-      collect(); save(); pickerReturn = 'settings'; pickerQuery = ''; screen = 'printerPicker'; render();
+      collect(); save(); pickerReturn = 'printerEdit'; pickerQuery = ''; screen = 'printerPicker'; render();
+    };
+    document.getElementById('backPresets2').onclick = () => { screen = 'presets'; render(); };
+  }
+
+  // ---------- Settings ----------
+  function renderSettings() {
+    const s = state.settings;
+    shell(`
+      <h2>Settings</h2>
+      ${caps().bambu && caps().ams ? `<h2>Printer connection</h2>
+      <div class="card">
+        <p class="sub" style="margin-top:0">Live AMS/external slots, read-only. From the printer screen: network settings show IP and access code; serial is in device info.</p>
+        <label class="f">Printer IP</label><input type="text" id="sIp" value="${esc(s.printerIp)}" placeholder="192.168.1.x">
+        <label class="f">Serial number</label><input type="text" id="sSerial" value="${esc(s.printerSerial)}">
+        <label class="f">LAN access code</label><input type="password" id="sCode" value="${esc(s.printerAccessCode)}">
+        <button class="btn" id="testPrinter">Test printer connection</button>
+        <div id="testResult"></div>
+        <button class="btn primary" id="saveSettings">Save connection</button>
+      </div>` : ''}
+      <h2>App</h2>
+      <div class="card">
+        <div class="row"><span class="k">App version</span><span class="v">${esc(appVersion)}</span></div>
+        <button class="btn" id="checkUpdate">Check for update</button>
+        <div id="updateResult"></div>
+      </div>
+      <h2>Changelog</h2>
+      ${CHANGELOG.map(c => `<div class="card"><b>${esc(c.version)}</b> <span class="muted small">${esc(c.date)}</span>
+        ${c.notes.map(n => `<div class="small" style="margin-top:6px">${esc(n)}</div>`).join('')}</div>`).join('')}
+    `);
+    const saveBtn = document.getElementById('saveSettings');
+    if (saveBtn) saveBtn.onclick = () => {
+      s.printerIp = document.getElementById('sIp').value.trim();
+      s.printerSerial = document.getElementById('sSerial').value.trim();
+      s.printerAccessCode = document.getElementById('sCode').value.trim();
+      save(); toast('Connection saved'); render();
     };
     const testBtn = document.getElementById('testPrinter');
     if (testBtn) testBtn.onclick = async () => {
-      collect(); save();
+      s.printerIp = document.getElementById('sIp').value.trim();
+      s.printerSerial = document.getElementById('sSerial').value.trim();
+      s.printerAccessCode = document.getElementById('sCode').value.trim();
+      save();
       const el = document.getElementById('testResult');
       el.innerHTML = '<div class="card muted">Connecting…</div>';
       const res = await STBPrinter.readSlots(state.settings);
@@ -988,6 +1026,7 @@
     else if (screen === 'presets') renderPresets();
     else if (screen === 'presetEdit') renderPresetEdit();
     else if (screen === 'filamentEdit') renderFilamentEdit();
+    else if (screen === 'printerEdit') renderPrinterEdit();
     else if (screen === 'settings') renderSettings();
     window.scrollTo(0, 0);
   }
