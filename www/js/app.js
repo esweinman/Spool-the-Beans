@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.35';
+  const APP_VERSION_FALLBACK = '1.9.36';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1190,7 +1190,7 @@
     };
     const poll = () => {
       if (screen !== 'live') return;
-      STBPrinter.readSlots(st).then(res => {
+      STBPrinter.readSlots({ ...st, timeoutMs: 6000 }).then(res => {
         if (screen !== 'live') return;
         const el = document.getElementById('camStatus');
         if (!res.ok) { if (el) { el.style.display=''; el.textContent = 'Printer status unavailable: ' + (res.reason || ''); } return; }
@@ -1250,7 +1250,7 @@
           ${inUse.map(sl => `<div class="row"><span><span class="swatch" style="background:${esc(sl.colour || '#888')}"></span> <b>${esc(sl.label)}</b> · ${esc(brandName(sl))}</span><span class="v">${esc(colorName(sl.colour) || sl.colour)}</span></div>`).join('')}
           </div>` : '';
         
-      }).finally(() => { if (screen === 'live') setTimeout(poll, 5000); });
+      }).finally(() => { if (screen === 'live') setTimeout(poll, 2000); });
     };
     poll();
   }

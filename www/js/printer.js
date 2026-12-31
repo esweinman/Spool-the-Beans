@@ -19,7 +19,7 @@
         ip: settings.printerIp.trim(),
         serial: settings.printerSerial.trim(),
         accessCode: settings.printerAccessCode.trim(),
-        timeoutMs: 12000
+        timeoutMs: settings.timeoutMs || 12000
       });
       const report = JSON.parse(res.report);
       const print = (report && report.print) || {};
