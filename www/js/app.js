@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.21';
+  const APP_VERSION_FALLBACK = '1.9.22';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -987,8 +987,14 @@
     const name = suggestedPresetName();
     const match = state.presets.find(x => x.name === name);
     if (!match) {
+      const hist = state.history.find(x => x.presetName === name || x.title === name);
+      if (hist) {
+        return `<div class="card"><span class="tag">PRESET</span>
+          <div class="small" style="margin-top:7px">Matches your saved setup in History: <b>${esc(name)}</b><br>
+          ${hist.outcome === 'success' ? 'Marked Successful.' : 'Mark it Successful in History to add it as a preset.'}</div></div>`;
+      }
       return `<div class="card"><span class="tag">PRESET</span>
-        <div class="small" style="margin-top:7px">No saved preset matches this setup.<br>
+        <div class="small" style="margin-top:7px">No saved preset or History setup matches this setup.<br>
         Suggested name: <b>${esc(name)}</b></div></div>`;
     }
     const rows = (match.changes || []).map(c => {
