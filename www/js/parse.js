@@ -107,7 +107,7 @@
       const MAX_TRIS = 120000;
       for (const item of items) {
         const comps = compMap[item.objectid] || [];
-        for (const comp of comps) {
+        for (const comp of comps.slice(0, 1)) {
           if (!(comp.path in fileCache)) {
             const d = await zip.extract(comp.path);
             fileCache[comp.path] = d ? dec.decode(d) : '';
