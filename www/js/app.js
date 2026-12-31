@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.7.7';
+  const APP_VERSION_FALLBACK = '1.7.8';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.7.8', date: '2026-12-31', notes: ['Slot pick updates project color and preview. Save setup goes to History only; marking Successful adds the preset. Presets page is a finalized list with Export/Delete/Back.'] },
     { version: '1.7.7', date: '2026-12-31', notes: ['Results: pick which loaded slot/color each project color prints in; warnings update.'] },
     { version: '1.7.6', date: '2026-12-31', notes: ['Results show only changes; Already right card and no-op changes removed.'] },
     { version: '1.7.5', date: '2026-12-31', notes: ['Choose filament recommends your calibrated preset filament first for that material (e.g. Polymaker PETG over other PETG).'] },
@@ -253,6 +254,15 @@
       return '';
     }
     const idx = Math.min(flow.plateIdx || 0, plates.length - 1);
+    if (flow.slotMap && flow.slotMap.some(Boolean) && flow.parsed.plateMeshes &&
+        flow.parsed.plateMeshes[idx]) {
+      return `<div class="card"><span class="tag">PREVIEW</span>
+        <canvas id="previewCanvas" style="width:100%;height:280px;display:block;cursor:pointer;margin-top:10px"></canvas>
+        <div class="muted small" style="text-align:center">Tap to open 3D</div>
+        ${plates.length > 1 ? `<div class="btnrow" style="margin-top:10px">${plates.map((pl, i) =>
+          `<button class="btn${i === idx ? ' primary' : ''}" data-plate="${i}">Plate ${pl.index}</button>`).join('')}</div>` : ''}
+      </div>`;
+    }
     return `<div class="card"><span class="tag">PREVIEW</span>
       <img id="previewImg" src="${plates[idx].img}" alt="Plate ${plates[idx].index} preview" style="width:100%;border-radius:12px;margin-top:10px;display:block;cursor:pointer">
       ${plates.length > 1 ? `<div class="btnrow" style="margin-top:10px">${plates.map((pl, i) =>
@@ -268,7 +278,14 @@
     const img = document.getElementById('previewImg');
     if (img) img.onclick = open3DViewer;
     const pc = document.getElementById('previewCanvas');
-    if (pc) { pc.onclick = openSTLViewer; renderSTL(pc, flow.parsed.mesh, 0.9, 0.7, 1); }
+    if (pc) {
+      const pm = flow.parsed.plateMeshes && flow.parsed.plateMeshes[flow.plateIdx || 0];
+      if (pm && flow.slotMap && flow.slotMap.some(Boolean)) {
+        const pal = flow.projectFilaments.map(f => f.colour || '#14b8a6');
+        pc.onclick = open3DViewer;
+        renderSTL(pc, pm.mesh, 0.9, 0.7, 1, pm.colors, pal);
+      } else { pc.onclick = openSTLViewer; renderSTL(pc, flow.parsed.mesh, 0.9, 0.7, 1); }
+    }
   }
 
 
@@ -982,7 +999,7 @@
       ${flow.converted ? '<button class="btn" id="dlConverted2">Download converted 3MF</button>' : ''}
       <div class="btnrow">
         <button class="btn" id="copyBtn">Copy settings</button>
-        <button class="btn primary" id="saveBtn">${flow.savedId ? 'Saved' : 'Save setup + preset'}</button>
+        <button class="btn primary" id="saveBtn">${flow.savedId ? 'Saved' : 'Save setup'}</button>
       </div>
       <button class="btn" id="doneBtn">Done</button>
     `);
@@ -997,6 +1014,7 @@
         return sl ? { ...f, type: sl.type, colour: sl.colour, nozzle: sl.external ? 'aux' : 'main' }
           : { ...f, nozzle: 'main' };
       });
+      pf.forEach((f, i) => { if (flow.slotMap[i]) flow.projectFilaments[i].colour = f.colour; });
       flow.warnings = STBPrinter.mappingWarnings(pf, flow.slots || []);
       render();
     });
@@ -1006,20 +1024,7 @@
     };
     document.getElementById('saveBtn').onclick = () => {
       if (flow.savedId) return;
-      const setupId = saveSetup();
-      const name = suggestedPresetName();
-      let preset = state.presets.find(x => x.name === name);
-      if (!preset) {
-        preset = { id: uid(), name, kind: 'process', filament: flow.filamentSummary || '',
-          printer: state.settings.printerModel, date: new Date().toISOString().slice(0, 10),
-          status: 'ongoing', flowRatio: '', kFactor: '', notes: '',
-          changes: flow.changes.map(c => ({ ...c })), linkedSetups: [] };
-        state.presets.unshift(preset);
-      }
-      if (!preset.linkedSetups.includes(setupId)) preset.linkedSetups.push(setupId);
-      const setup = state.history.find(x => x.id === setupId);
-      if (setup) setup.presetId = preset.id;
-      save(); toast('Setup + preset saved'); render();
+      saveSetup(); render();
     };
     document.getElementById('doneBtn').onclick = () => { flow = null; screen = 'home'; render(); };
   }
@@ -1032,7 +1037,8 @@
       fileName: flow.parsed ? flow.parsed.fileName : '',
       filamentSummary: flow.filamentSummary, answers: { ...flow.answers },
       changes: flow.changes.map(c => ({ ...c })), alreadyRight: [...flow.alreadyRight],
-      warnings: [...flow.warnings], outcome: null, failureReason: '', failureNote: '', presetId: null
+      warnings: [...flow.warnings], outcome: null, failureReason: '', failureNote: '', presetId: null,
+      presetName: suggestedPresetName()
     };
     state.history.unshift(setup);
     flow.savedId = setup.id;
@@ -1071,6 +1077,21 @@
     `);
     const setOutcome = outcome => {
       s.outcome = outcome;
+      if (outcome === 'success' && !s.presetId && s.presetName) {
+        let preset = state.presets.find(x => x.name === s.presetName);
+        if (!preset) {
+          preset = { id: uid(), name: s.presetName, kind: 'process',
+            filament: s.filamentSummary || '', printer: state.settings.printerModel,
+            date: new Date().toISOString().slice(0, 10), status: 'proven',
+            flowRatio: '', kFactor: '', notes: '',
+            changes: (s.changes || []).map(c => ({ ...c })), linkedSetups: [] };
+          state.presets.unshift(preset);
+        }
+        preset.status = 'proven';
+        if (!preset.linkedSetups.includes(s.id)) preset.linkedSetups.push(s.id);
+        s.presetId = preset.id;
+        toast('Preset added: ' + preset.name);
+      }
       if (s.presetId) {
         const preset = state.presets.find(p => p.id === s.presetId);
         if (preset) preset.status = outcome === 'success' ? 'proven' : 'failed';
@@ -1129,77 +1150,53 @@
       : '<span class="tag warn">ONGOING</span>';
   }
   function renderPresets() {
-    const ps = state.settings;
-    const presetRow = p => `
-        <div class="listitem" data-preset="${p.id}" style="padding:12px 0;border-top:1px solid var(--border)">
-          <div class="flexbetween"><div style="font-weight:750">${esc(p.name)}</div>${statusTag(p.status)}</div>
-          <div class="muted small" style="margin-top:5px">${esc(p.filament || '')} · ${esc(p.printer || '')} · ${esc(p.date || '')}${p.linkedSetups && p.linkedSetups.length ? ` · ${p.linkedSetups.length} linked setup(s)` : ''}</div>
-        </div>`;
-    const filamentPresets = state.presets.filter(p => p.kind !== 'process');
     const processPresets = state.presets.filter(p => p.kind === 'process');
     shell(`
       <h2>Process presets</h2>
       <div class="card">
-        ${processPresets.length ? processPresets.map(presetRow).join('') : '<div class="muted small">None yet.</div>'}
+        ${processPresets.length ? processPresets.map(p => `
+        <div style="padding:12px 0;border-top:1px solid var(--border)">
+          <div class="flexbetween"><div style="font-weight:750">${esc(p.name)}</div>${statusTag(p.status)}</div>
+          <div class="muted small" style="margin-top:5px">${esc(p.filament || '')} · ${esc(p.printer || '')} · ${esc(p.date || '')}</div>
+          ${(p.changes || []).map(c => `<div class="row"><span>${esc(c.setting)}</span><span class="v">${esc(c.to)}</span></div>`).join('')}
+          <div class="btnrow" style="margin-top:10px">
+            <button class="btn" data-export-one="${p.id}">Export</button>
+            <button class="btn" data-delete-preset="${p.id}">Delete</button>
+          </div>
+        </div>`).join('') : '<div class="muted small">None yet. Mark a saved setup Successful to add its preset here.</div>'}
       </div>
-      <button class="btn primary" id="addPreset">Add preset</button>
-      <button class="btn" id="importPreset">Import preset file (.json)</button>
-      <button class="btn" id="exportProcess">Export presets (.json)</button>
-      <div id="exportArea"></div>
+      <button class="btn" id="presetsBack">Back</button>
     `);
-    $app.querySelectorAll('[data-preset]').forEach(c => c.onclick = () => { editingPresetId = c.dataset.preset; screen = 'presetEdit'; render(); });
-    document.getElementById('addPreset').onclick = () => {
-      const p = { id: uid(), name: '', kind: 'filament', filament: '', printer: state.settings.printerModel,
-        date: new Date().toISOString().slice(0, 10), status: 'ongoing', flowRatio: '', kFactor: '', notes: '', changes: [], linkedSetups: [] };
-      state.presets.unshift(p); save();
-      editingPresetId = p.id; screen = 'presetEdit'; render();
-    };
-    document.getElementById('importPreset').onclick = () => document.getElementById('presetInput').click();
-    document.getElementById('exportProcess').onclick = () => {
-      const area = document.getElementById('exportArea');
-      if (!state.presets.length) { area.innerHTML = '<div class="card muted small">No presets to export.</div>'; return; }
-      area.innerHTML = `<div class="card"><b>Choose presets to export</b>
-        ${state.presets.map(p => `<label class="row" style="cursor:pointer"><span>${esc(p.name)} <span class="muted small">(${esc(p.kind)})</span></span>
-          <input type="checkbox" data-export="${p.id}" checked style="width:22px;height:22px"></label>`).join('')}
-        <button class="btn primary" id="doExport" style="margin-top:12px">Export selected (.json each)</button></div>`;
-      document.getElementById('doExport').onclick = () => {
-        const ids = [...area.querySelectorAll('[data-export]:checked')].map(c => c.dataset.export);
-        if (!ids.length) return toast('Pick at least one preset');
-        const keyFor = {
-          'Layer height': 'layer_height', 'Ironing': 'ironing_type',
-          'Sparse infill density': 'sparse_infill_density',
-          'Sparse infill pattern': 'sparse_infill_pattern',
-          'Top shell layers': 'top_shell_layers',
-          'Bottom shell layers': 'bottom_shell_layers',
-          'Outer wall speed': 'outer_wall_speed',
-          'Initial layer speed': 'initial_layer_speed',
-          'Enable support': 'enable_support', 'Support type': 'support_type',
-          'Tree branch diameter': 'tree_branch_diameter',
-          'Brim type': 'brim_type'
-        };
-        ids.forEach((id, i) => {
-          const p = state.presets.find(x => x.id === id);
-          if (!p) return;
-          const out = p.kind === 'process'
-            ? { type: 'process', name: p.name, from: 'User', print_settings_id: p.name,
-                compatible_printers: [p.printer],
-                _spoolTheBeans: { filament: p.filament, status: p.status, date: p.date, notes: p.notes, changes: p.changes } }
-            : { type: 'filament', name: p.name, from: 'User', filament_settings_id: [p.name],
-                filament_flow_ratio: p.flowRatio ? [p.flowRatio] : undefined,
-                pressure_advance: p.kFactor ? [p.kFactor] : undefined,
-                compatible_printers: [p.printer],
-                _spoolTheBeans: { filament: p.filament, status: p.status, date: p.date, notes: p.notes, changes: p.changes } };
-          for (const c of p.changes || []) {
-            const k = keyFor[c.setting];
-            if (k) out[k] = String(c.to).replace(/\s*(mm\/s|mm)\s*$/, '');
-          }
-          setTimeout(() => downloadBlob(
-            new Blob([JSON.stringify(out, null, 4)], { type: 'application/json' }),
-            (p.name || 'preset').replace(/[^\w\- ]+/g, '') + '.json'), i * 600);
-        });
-        toast('Exporting ' + ids.length + ' preset(s)');
+    document.getElementById('presetsBack').onclick = () => { screen = 'home'; render(); };
+    $app.querySelectorAll('[data-delete-preset]').forEach(b => b.onclick = () => {
+      state.presets = state.presets.filter(x => x.id !== b.dataset.deletePreset);
+      save(); render();
+    });
+    $app.querySelectorAll('[data-export-one]').forEach(b => b.onclick = () => {
+      const p = state.presets.find(x => x.id === b.dataset.exportOne);
+      if (!p) return;
+      const keyFor = {
+        'Layer height': 'layer_height', 'Ironing': 'ironing_type',
+        'Sparse infill density': 'sparse_infill_density',
+        'Sparse infill pattern': 'sparse_infill_pattern',
+        'Top shell layers': 'top_shell_layers',
+        'Bottom shell layers': 'bottom_shell_layers',
+        'Outer wall speed': 'outer_wall_speed',
+        'Initial layer speed': 'initial_layer_speed',
+        'Enable support': 'enable_support', 'Support type': 'support_type',
+        'Tree branch diameter': 'tree_branch_diameter',
+        'Brim type': 'brim_type'
       };
-    };
+      const out = { type: 'process', name: p.name, from: 'User', print_settings_id: p.name,
+        compatible_printers: [p.printer],
+        _spoolTheBeans: { filament: p.filament, status: p.status, date: p.date, notes: p.notes, changes: p.changes } };
+      for (const c of p.changes || []) {
+        const k = keyFor[c.setting];
+        if (k) out[k] = String(c.to).replace(/\s*(mm\/s|mm)\s*$/, '');
+      }
+      downloadBlob(new Blob([JSON.stringify(out, null, 4)], { type: 'application/json' }),
+        (p.name || 'preset').replace(/[^\w\- ]+/g, '') + '.json');
+    });
   }
 
   function renderPresetEdit() {
