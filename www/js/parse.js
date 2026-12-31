@@ -142,7 +142,7 @@
       };
       const fileCache = {};
       const tris = [], colors = []; const objectMeshes = [];
-      const MAX_TRIS = 900000;
+      const MAX_TRIS = 2000000;
       for (const item of items) {
         const itemStart = colors.length;
         const comps = compMap[item.objectid] || [];
