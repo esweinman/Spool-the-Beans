@@ -1,9 +1,11 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.4.1';
+  const APP_VERSION_FALLBACK = '1.4.3';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.4.3', date: '2026-12-30', notes: ['Results no longer repeat geometry warnings you already answered in the questions (supports/brim). Printer card now plainly says the live slot check is off until printer details are added in Settings.'] },
+    { version: '1.4.2', date: '2026-12-30', notes: ['Update downloads now use 4 parallel connections instead of one slow stream.'] },
     { version: '1.4.1', date: '2026-12-30', notes: ['Each question now marks the recommended option for this file with a yellow RECOMMENDED badge (supports by overhang severity, brim by shape, speed/finish by size and designer layer height).'] },
     { version: '1.4.0', date: '2026-12-30', notes: ['Changelog is now a card in Settings — tap to open the 3 most recent changes. The app checks for updates in the background every 6 hours and puts a badge/notification on its icon when a new version is ready.'] },
     { version: '1.3.4', date: '2026-12-30', notes: ['Update popup cleaned up: solid card, just the version and Update now, then Android\'s own install prompt.'] },
@@ -498,13 +500,15 @@
           <div class="slot"><div class="lab">${esc(s.label)}</div>
           <div class="meta">${s.empty ? 'Empty' : `${s.colour ? `<span class="swatch" style="background:${esc(s.colour)}"></span>` : ''}${esc(s.type)} ${esc(s.colour)}${s.remain != null ? `<br>${s.remain}% remaining` : ''}`}</div></div>`).join('')}
         </div></div>`
-      : `<div class="card warn"><span class="tag warn">PRINTER</span><div class="small" style="margin-top:7px">Live slot check unavailable: ${esc(flow.slotsError || 'unknown')}. Continuing without it — check slot/nozzle mapping yourself before printing.</div></div>`;
+      : `<div class="card warn"><span class="tag warn">PRINTER</span><div class="small" style="margin-top:7px">Live slot check is off — add your printer IP, serial, and access code in Settings to enable it. Until then, check slot/nozzle mapping yourself before printing.</div></div>`;
     shell(`
       <h2>${esc(flow.title)}</h2>
       <p class="sub">${esc(flow.filamentSummary || '')}</p>
       ${flow.warnings.map(w => `<div class="card bad"><span class="tag bad">MAPPING WARNING</span><div class="small" style="margin-top:7px">${esc(w)}</div></div>`).join('')}
       ${slotHtml}
-      ${flow.geoFlags && flow.geoFlags.length ? flow.geoFlags.map(f => `<div class="card warn"><span class="tag warn">GEOMETRY</span><div class="small" style="margin-top:7px">${esc(f.text)}</div></div>`).join('') : ''}
+      ${(() => { const a = flow.answers || {}; const left = (flow.geoFlags || []).filter(f =>
+        !(f.id === 'overhang' && a.supports) && !(['flat','tall','thin'].includes(f.id) && a.brim));
+        return left.map(f => `<div class="card warn"><span class="tag warn">GEOMETRY</span><div class="small" style="margin-top:7px">${esc(f.text)}</div></div>`).join(''); })()}
       <h2>Your changes</h2>
       <p class="sub">${caps().bambu ? 'Grouped by Bambu Studio tab' : 'Grouped by setting type'}</p>
       ${flow.changes.length ? changesByTab(flow.changes).map(g => `
