@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.6.9';
+  const APP_VERSION_FALLBACK = '1.7.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.7.0', date: '2026-12-31', notes: ['Filament types owned: Add .csv replaces the list from a two-column file (Brand and filament, Color name); colors auto-populate from color name.'] },
     { version: '1.6.9', date: '2026-12-31', notes: ['Export presets (.json): choose any presets, filament or process.'] },
     { version: '1.6.8', date: '2026-12-31', notes: ['Settings: Filament types owned button (between Printer and Filament presets) with color preview swatches; list moved from Presets. Tap a filament to set its color.'] },
     { version: '1.6.7', date: '2026-12-31', notes: ['3MF preview popup now rotates the actual plate mesh in its filament colors.'] },
@@ -1418,7 +1419,7 @@
     'Amolen Silk PLA': ['#3a7bd5', 'Blue / Green'], 'SUNLU Marble PLA': ['#9aa0a6', 'Ashen Concrete'],
     'SUNLU Wood PLA': ['#8a5a33', 'Wood'], 'ELEGOO Wood PLA': ['#a97c50', 'Teak'],
     'Polymaker PETG': ['#161616', 'Black'], 'Inland PETG': ['#3a4652', 'Grey'],
-    'Kexcelled PETG': ['#5b6b7a', 'Grey'], 'Creality Hyper PLA-CF': ['#161616', 'Black'],
+    'Kexcelled PETG': ['#eef2f4', 'Translucent White'], 'Creality Hyper PLA-CF': ['#161616', 'Black'],
     'HIRIWESYPA Matte PLA': ['#d9a37e', 'Skin Tone'], 'Generic PLA': ['#e8eef2', 'White'],
     'Generic PETG': ['#b8c4ce', 'Clear']
   };
@@ -1441,6 +1442,7 @@
         </div>`).join('')}
       </div>
       <button class="btn primary" id="addFilament">Add filament type</button>
+      <button class="btn" id="addCsv">Add .csv</button>
       <button class="btn" id="backSettings">Back</button>
     `);
     $app.querySelectorAll('[data-filament]').forEach(c => c.onclick = () => { editingFilamentId = c.dataset.filament; screen = 'filamentEdit'; render(); });
@@ -1449,7 +1451,52 @@
       state.filaments.push(f); save();
       editingFilamentId = f.id; screen = 'filamentEdit'; render();
     };
+    document.getElementById('addCsv').onclick = showCsvPopup;
     document.getElementById('backSettings').onclick = () => { screen = 'settings'; render(); };
+  }
+
+  function showCsvPopup() {
+    const modal = document.createElement('div');
+    modal.style.cssText = 'position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:20px';
+    modal.innerHTML = `<div class="card" style="max-width:420px;width:100%;margin:0;background:#1a2129">
+      <b>Add filament list (.csv)</b>
+      <p class="sub" style="margin:10px 0">Two columns, one filament per row:</p>
+      <div class="card" style="margin:0 0 10px;font-family:monospace;font-size:13px">
+        Brand and filament,Color name<br>
+        SUNLU PLA+ 2.0,Vivid Yellow<br>
+        Polymaker PETG,Black
+      </div>
+      <p class="sub" style="margin:0 0 6px">Header row optional. Colors auto-populate from the color name; tap any filament after to change it.</p>
+      <p style="color:#f5c518;font-weight:700;margin:10px 0">Warning: your previous list will be deleted and replaced with this one.</p>
+      <button class="btn primary" id="csvPick">Choose .csv file</button>
+      <button class="btn" id="csvCancel">Cancel</button>
+    </div>`;
+    document.body.appendChild(modal);
+    modal.onclick = e => { if (e.target === modal) modal.remove(); };
+    modal.querySelector('#csvCancel').onclick = () => modal.remove();
+    modal.querySelector('#csvPick').onclick = () => { modal.remove(); document.getElementById('csvInput').click(); };
+  }
+
+  async function importFilamentCsv(file) {
+    try {
+      const text = await file.text();
+      const rows = text.split(/\r?\n/).map(r => r.trim()).filter(Boolean);
+      const out = [];
+      for (const row of rows) {
+        const parts = row.split(',').map(x => x.trim().replace(/^"|"$/g, ''));
+        if (parts.length < 2 || !parts[0]) continue;
+        if (/brand/i.test(parts[0]) && /color/i.test(parts[1])) continue; // header
+        const name = parts[0], colorName = parts.slice(1).join(', ');
+        out.push({ id: uid(), name, colorName,
+          material: /PETG/i.test(name) ? 'PETG' : /TPU/i.test(name) ? 'TPU' : /ABS/i.test(name) ? 'ABS' : /ASA/i.test(name) ? 'ASA' : 'PLA',
+          color: colorFromName(colorName) || colorFromName(name) || '#3a4652' });
+      }
+      if (!out.length) return toast('No filaments found in that .csv');
+      state.filaments = out;
+      save();
+      toast('Imported ' + out.length + ' filament(s)');
+      screen = 'filamentTypes'; render();
+    } catch (e) { toast('Could not import .csv: ' + e.message); }
   }
 
   function renderFilamentPresets() {
@@ -1659,6 +1706,10 @@
 
   document.getElementById('fileInput').addEventListener('change', e => {
     if (e.target.files[0]) handleFile(e.target.files[0]);
+    e.target.value = '';
+  });
+  document.getElementById('csvInput').addEventListener('change', e => {
+    if (e.target.files[0]) importFilamentCsv(e.target.files[0]);
     e.target.value = '';
   });
   document.getElementById('presetInput').addEventListener('change', e => {
