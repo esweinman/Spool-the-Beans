@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.4.3';
+  const APP_VERSION_FALLBACK = '1.4.4';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.4.4', date: '2026-12-30', notes: ['First-time printer connection walkthrough: step-by-step where to find the IP, access code, and serial on the printer, then enter, test, and save — with a Skip for now option.'] },
     { version: '1.4.3', date: '2026-12-30', notes: ['Results no longer repeat geometry warnings you already answered in the questions (supports/brim). Printer card now plainly says the live slot check is off until printer details are added in Settings.'] },
     { version: '1.4.2', date: '2026-12-30', notes: ['Update downloads now use 4 parallel connections instead of one slow stream.'] },
     { version: '1.4.1', date: '2026-12-30', notes: ['Each question now marks the recommended option for this file with a yellow RECOMMENDED badge (supports by overhang severity, brim by shape, speed/finish by size and designer layer height).'] },
@@ -1057,8 +1058,53 @@
     }
   }
 
+  function renderConnectionSetup() {
+    const s = state.settings;
+    $app.innerHTML = `
+      <header class="top"><div class="logo">Spool the Beans<span>!</span></div></header>
+      <h1>Connect your printer</h1>
+      <p class="sub">One-time setup. This lets the app read your AMS/external slots live and catch slot/nozzle mapping mistakes before you print. Phone and printer must be on the same Wi-Fi.</p>
+      <div class="card">
+        <div class="small"><b>Step 1 —</b> On the printer touchscreen, tap the gear icon, then <b>Network</b>. It shows the <b>IP address</b> and <b>Access Code</b>.</div>
+        <div class="small" style="margin-top:10px"><b>Step 2 —</b> Still in settings, open <b>Device</b>. The <b>serial number (SN)</b> is listed there.</div>
+        <div class="small" style="margin-top:10px"><b>Step 3 —</b> Enter all three here:</div>
+        <label class="f">Printer IP</label><input type="text" id="cIp" value="${esc(s.printerIp)}" placeholder="192.168.1.x">
+        <label class="f">Serial number</label><input type="text" id="cSerial" value="${esc(s.printerSerial)}">
+        <label class="f">LAN access code</label><input type="password" id="cCode" value="${esc(s.printerAccessCode)}">
+        <button class="btn" id="cTest">Test connection</button>
+        <div id="cResult"></div>
+        <button class="btn primary" id="cSave">Save and finish</button>
+        <button class="btn" id="cSkip">Skip for now</button>
+      </div>`;
+    const read = () => {
+      s.printerIp = document.getElementById('cIp').value.trim();
+      s.printerSerial = document.getElementById('cSerial').value.trim();
+      s.printerAccessCode = document.getElementById('cCode').value.trim();
+    };
+    document.getElementById('cTest').onclick = async () => {
+      read(); save();
+      const el = document.getElementById('cResult');
+      el.innerHTML = '<div class="card muted">Connecting…</div>';
+      const res = await STBPrinter.readSlots(state.settings);
+      el.innerHTML = res.ok
+        ? `<div class="card"><span class="tag good">CONNECTED</span><div class="small" style="margin-top:7px">${res.slots.map(x => `${esc(x.label)}: ${x.empty ? 'empty' : esc(x.type) + ' ' + esc(x.colour)}`).join('<br>')}</div></div>`
+        : `<div class="card bad"><span class="tag bad">FAILED</span><div class="small" style="margin-top:7px">${esc(res.reason)}</div></div>`;
+    };
+    document.getElementById('cSave').onclick = () => {
+      read();
+      if (!s.printerIp || !s.printerSerial || !s.printerAccessCode)
+        return toast('Enter IP, serial, and access code — or Skip for now');
+      s.connectionSetupDone = true; save(); screen = 'home'; render();
+    };
+    document.getElementById('cSkip').onclick = () => {
+      s.connectionSetupDone = true; save(); screen = 'home'; render();
+    };
+  }
+
   function render() {
     if (!state.settings.printerPicked) return renderPrinterPicker();
+    if (caps().bambu && caps().ams && !state.settings.connectionSetupDone
+        && !state.settings.printerIp) return renderConnectionSetup();
     if (screen === 'printerPicker') renderPrinterPicker();
     else if (screen === 'home') renderHome();
     else if (screen === 'flow') renderFlow();
