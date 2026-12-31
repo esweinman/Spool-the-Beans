@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.3.1';
+  const APP_VERSION_FALLBACK = '1.3.2';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.3.2', date: '2026-12-30', notes: ['When geometry says supports are needed, "No supports" is no longer offered — choose Tree standard (more stability), Tree slim (easier to break away), or Normal.'] },
     { version: '1.3.1', date: '2026-12-30', notes: ['Removed the "What are you printing?" question — history matching now runs off the file/object name automatically. Faster builds: Gradle wrapper jar committed, no regeneration steps.'] },
     { version: '1.3.0', date: '2026-12-30', notes: ['Printer is now a preset: it lives at the top of the Presets page (tap to edit model, nozzle, plate, build volume, or change printer). Presets page is grouped into cards: Printer, Filament presets, Process presets, Filament types. Settings is slimmed down to printer connection + app version/changelog. Upload picker no longer greys out .3mf files on Android (type detected from file contents).'] },
     { version: '1.2.0', date: '2026-12-30', notes: ['Updates are fully in-app: a popup on open when a new version exists, download with progress inside the app, then Android\'s install confirm. No browser, no Downloads folder.'] },
@@ -239,8 +240,10 @@
     const flags = p ? STBParse.geometryFlags(p.geo, printer().buildVolume) : [];
     flow.geoFlags = flags;
     if (flags.some(f => f.id === 'overhang'))
-      qs.push({ id: 'supports', q: 'Supports?', type: 'choice', options: [
-        { v: 'tree', label: 'Tree supports' }, { v: 'normal', label: 'Normal supports' }, { v: 'none', label: 'No supports' }] });
+      qs.push({ id: 'supports', q: 'Supports are needed. Which kind?', type: 'choice', options: [
+        { v: 'tree-standard', label: 'Tree — standard', sub: 'More stability' },
+        { v: 'tree-slim', label: 'Tree — slim', sub: 'Easier to break away' },
+        { v: 'normal', label: 'Normal supports', sub: 'Strongest, harder to remove' }] });
     if (flags.some(f => ['flat', 'tall', 'thin'].includes(f.id)))
       qs.push({ id: 'brim', q: 'Brim?', type: 'choice', options: [
         { v: 'auto', label: 'Auto brim' }, { v: 'outer', label: 'Outer brim only' }, { v: 'none', label: 'No brim' }] });
@@ -417,10 +420,17 @@
 
     // Supports / brim from answers or geometry
     if (a.supports) {
-      if (a.supports === 'none') add('Support', 'Enable support', get('enable_support'), '0');
-      else {
-        add('Support', 'Enable support', get('enable_support'), '1');
-        add('Support', 'Support type', get('support_type'), a.supports === 'tree' ? 'tree(auto)' : 'normal(auto)');
+      add('Support', 'Enable support', get('enable_support'), '1');
+      if (a.supports === 'normal') {
+        add('Support', 'Support type', get('support_type'), 'normal(auto)');
+      } else {
+        add('Support', 'Support type', get('support_type'), 'tree(auto)');
+        if (a.supports === 'tree-slim') {
+          add('Support', 'Tree branch diameter', get('tree_branch_diameter'), '3');
+          add('Support', 'Top Z distance', get('support_top_z_distance'), 'Increase by 0.04 mm');
+        } else {
+          add('Support', 'Tree branch diameter', get('tree_branch_diameter'), '5');
+        }
       }
     }
     if (a.brim) add('Others', 'Brim type', get('brim_type'), a.brim === 'none' ? 'no_brim' : a.brim === 'outer' ? 'outer_only' : 'auto_brim');
