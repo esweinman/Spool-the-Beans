@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.15.0';
+  const APP_VERSION_FALLBACK = '1.16.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1160,7 +1160,7 @@
               sl.type.toUpperCase().includes(((state.filaments.find(f => f.name === flow.answers.filamentChoice) || {}).material || '').toUpperCase().split(' ')[0]))).map(sl =>
               `<option value="${esc(sl.label)}"${(flow.slotMap || [])[i] === sl.label ? ' selected' : ''}>${esc(sl.label)} — ${esc(sl.type)} ${esc(sl.colour)}</option>`).join('')}
             ${[...new Set(state.filaments.map(fl => fl.name))].map(nm => `<optgroup label="${esc(nm)}">
-              ${state.filaments.filter(fl => fl.name === nm).map(fl => `<option value="fil:${esc(fl.name)}|${esc(fl.colourName || '')}"${(flow.slotMap || [])[i] === 'fil:' + fl.name + '|' + (fl.colourName || '') ? ' selected' : ''}>${esc(fl.colourName || fl.name)}</option>`).join('')}
+              ${state.filaments.filter(fl => fl.name === nm).map(fl => `<option value="fil:${esc(fl.name)}|${esc(fl.colorName || '')}"${(flow.slotMap || [])[i] === 'fil:' + fl.name + '|' + (fl.colorName || '') ? ' selected' : ''}>${esc(fl.colorName || fl.name)}</option>`).join('')}
             </optgroup>`).join('')}
           </select>`).join('')}
         <div class="small muted" style="margin-top:6px">Pick which loaded slot each project color prints in.</div>
@@ -1196,8 +1196,8 @@
         if (sl) return { ...f, type: sl.type, colour: sl.colour, nozzle: sl.external ? 'aux' : 'main' };
         if (String(flow.slotMap[i] || '').startsWith('fil:')) {
           const [fn, fc] = flow.slotMap[i].slice(4).split('|');
-          const fl = state.filaments.find(x => x.name === fn && (x.colourName || '') === (fc || '')) || state.filaments.find(x => x.name === fn);
-          if (fl) return { ...f, type: fl.material, colour: fl.colour || f.colour, nozzle: 'main' };
+          const fl = state.filaments.find(x => x.name === fn && (x.colorName || '') === (fc || '')) || state.filaments.find(x => x.name === fn);
+          if (fl) return { ...f, type: fl.material, colour: fl.color || f.colour, nozzle: 'main' };
         }
         return { ...f, nozzle: 'main' };
       });
