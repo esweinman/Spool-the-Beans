@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.50';
+  const APP_VERSION_FALLBACK = '1.9.51';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1230,7 +1230,7 @@
           const idx = parseInt(res.trayNow, 10);
           const active = !isNaN(idx) ? res.slots[idx] : null;
           if (active) inUse = res.slots.filter(x => !x.empty &&
-            (x.type || '').toUpperCase() === (active.type || '').toUpperCase());
+            ((x.type || '').toUpperCase() === (active.type || '').toUpperCase() || x.external));
           if (!inUse.length && active) inUse = [active];
         }
         const pr = res.progress || {};
@@ -1246,7 +1246,7 @@
             14:'Cleaning nozzle tip',15:'Checking extruder temperature',16:'Paused (user)',
             17:'Paused (front cover fell off)',18:'Calibrating Micro Lidar',19:'Calibrating extrusion flow',
             20:'Paused (nozzle temperature malfunction)',21:'Paused (heatbed temperature malfunction)'};
-          const stageTxt = pr.state === 'RUNNING' && (pr.stage == null || pr.stage === -1 || pr.stage === 255)
+          const stageTxt = pr.state === 'RUNNING' && (pr.stage == null || pr.stage === -1 || pr.stage === 255 || pr.stage === 0)
             ? 'Printing' : (STAGES[pr.stage] || (pr.state ? pr.state.charAt(0) + pr.state.slice(1).toLowerCase() : '—'));
           progEl.innerHTML = `<div class="card"><span class="tag">PRINT PROGRESS</span>
             <div class="row"><span>Stage</span><span class="v">${esc(stageTxt)}</span></div>
