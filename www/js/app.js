@@ -1,9 +1,11 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.7.5';
+  const APP_VERSION_FALLBACK = '1.7.7';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.7.7', date: '2026-12-31', notes: ['Results: pick which loaded slot/color each project color prints in; warnings update.'] },
+    { version: '1.7.6', date: '2026-12-31', notes: ['Results show only changes; Already right card and no-op changes removed.'] },
     { version: '1.7.5', date: '2026-12-31', notes: ['Choose filament recommends your calibrated preset filament first for that material (e.g. Polymaker PETG over other PETG).'] },
     { version: '1.7.4', date: '2026-12-31', notes: ['3D preview now shows the top of the model, not the underside.'] },
     { version: '1.7.3', date: '2026-12-31', notes: ['Reset button in the walkthrough clears the upload so you can pick again.'] },
@@ -741,6 +743,11 @@
         }
         return { ...f, nozzle: caps().dual && flow.projectFilaments.length > 1 && i > 0 ? 'aux' : 'main' };
       });
+      flow.slotMap = pf.map((f, i) => {
+        const sl = res.slots.find(x => !x.empty && x.colour === f.colour &&
+          (x.external ? 'aux' : 'main') === f.nozzle);
+        return sl ? sl.label : '';
+      });
       flow.warnings = STBPrinter.mappingWarnings(pf, res.slots);
     } else {
       flow.slotsError = res.reason;
@@ -786,7 +793,9 @@
     const p = flow.parsed, s = p && p.settings, a = flow.answers;
     const changes = [], already = [];
     const add = (tab, setting, from, to) => {
-      if (from != null && String(from) === String(to)) already.push(`${setting}: ${to}`);
+      const normEq = v => String(v).toLowerCase().trim()
+        .replace(/^no ironing$/, 'none').replace(/\s*(mm\/s|mm|%)$/, '');
+      if (from != null && normEq(from) === normEq(to)) already.push(`${setting}: ${to}`);
       else changes.push({ tab, setting, from: from == null ? '' : String(from), to: String(to) });
     };
     const get = k => (s && s[k] != null ? (Array.isArray(s[k]) ? s[k][0] : s[k]) : null);
@@ -951,6 +960,16 @@
       ${platePreviewHtml()}
       ${flow.warnings.map(w => `<div class="card bad"><span class="tag bad">MAPPING WARNING</span><div class="small" style="margin-top:7px">${esc(w)}</div></div>`).join('')}
       ${slotHtml}
+      ${flow.slots && flow.projectFilaments.length ? `<div class="card"><span class="tag">PRINT COLORS</span>
+        ${flow.projectFilaments.map((f, i) => `
+          <label class="f">Project color ${i + 1}${f.colour ? ` <span class="swatch" style="background:${esc(f.colour)}"></span> ${esc(f.colour)}` : ''}</label>
+          <select data-slotpick="${i}">
+            <option value="">Auto</option>
+            ${flow.slots.filter(sl => !sl.empty).map(sl =>
+              `<option value="${esc(sl.label)}"${(flow.slotMap || [])[i] === sl.label ? ' selected' : ''}>${esc(sl.label)} — ${esc(sl.type)} ${esc(sl.colour)}</option>`).join('')}
+          </select>`).join('')}
+        <div class="small muted" style="margin-top:6px">Pick which loaded slot each project color prints in.</div>
+      </div>` : ''}
       ${(flow.geoFlags || []).filter(f => f.id === 'too-big').map(f => `<div class="card bad"><span class="tag bad">TOO BIG</span><div class="small" style="margin-top:7px">${esc(f.text)}</div></div>`).join('')}
       <h2>Your changes</h2>
       <p class="sub">${caps().bambu ? 'Grouped by Bambu Studio tab' : 'Grouped by setting type'}</p>
@@ -959,8 +978,6 @@
         ${g.items.map(c => `<div class="row"><span>${esc(c.setting)}</span><span class="v">${c.from ? `<span class="muted">${esc(c.from)} →</span> ` : ''}${esc(c.to)}</span></div>`).join('')}
         </div>`).join('')
         : '<div class="card">No changes needed from your answers.</div>'}
-      ${flow.alreadyRight.length ? `<div class="card"><b>Already right — no change needed</b>
-        <div class="muted small" style="margin-top:6px">${flow.alreadyRight.map(esc).join(' · ')}</div></div>` : ''}
       ${presetCardHtml()}
       ${flow.converted ? '<button class="btn" id="dlConverted2">Download converted 3MF</button>' : ''}
       <div class="btnrow">
@@ -972,6 +989,17 @@
     bindPlateSwitcher();
     const dl = document.getElementById('dlConverted2');
     if (dl) dl.onclick = () => downloadBlob(flow.converted, flow.parsed.fileName.replace(/\.3mf$/i, '') + '-' + state.settings.printerModel.replace(/^Bambu Lab /, '').replace(/\s+/g, '') + '.3mf');
+    $app.querySelectorAll('[data-slotpick]').forEach(sel => sel.onchange = () => {
+      flow.slotMap = flow.slotMap || [];
+      flow.slotMap[+sel.dataset.slotpick] = sel.value;
+      const pf = flow.projectFilaments.map((f, i) => {
+        const sl = (flow.slots || []).find(x => x.label === flow.slotMap[i]);
+        return sl ? { ...f, type: sl.type, colour: sl.colour, nozzle: sl.external ? 'aux' : 'main' }
+          : { ...f, nozzle: 'main' };
+      });
+      flow.warnings = STBPrinter.mappingWarnings(pf, flow.slots || []);
+      render();
+    });
     document.getElementById('copyBtn').onclick = async () => {
       try { await navigator.clipboard.writeText(settingsText(flow)); toast('Settings copied'); }
       catch (e) { toast('Copy failed on this device'); }
