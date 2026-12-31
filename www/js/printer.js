@@ -27,7 +27,10 @@
         temps: { nozzle: print.nozzle_temper, nozzleTarget: print.nozzle_target_temper,
                  bed: print.bed_temper, bedTarget: print.bed_target_temper },
         trayNow: print.ams ? String(print.ams.tray_now ?? '') : '',
-        trayTar: print.ams ? String(print.ams.tray_tar ?? '') : '' };
+        trayTar: print.ams ? String(print.ams.tray_tar ?? '') : '',
+        progress: { layer: print.layer_num, totalLayers: print.total_layer_num,
+                    percent: print.mc_percent, remainingMin: print.mc_remaining_time,
+                    state: print.gcode_state } };
     } catch (e) {
       return { ok: false, reason: 'Printer unreachable: ' + (e && e.message ? e.message : e) };
     }

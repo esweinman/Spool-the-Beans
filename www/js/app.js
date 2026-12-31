@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.26';
+  const APP_VERSION_FALLBACK = '1.9.27';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1083,7 +1083,7 @@
           fileName: flow.parsed ? flow.parsed.fileName : m.hist.fileName,
           filamentSummary: flow.filamentSummary, answers: { ...flow.answers },
           changes: flow.changes.map(c => ({ ...c })), alreadyRight: [...flow.alreadyRight],
-          warnings: [...flow.warnings] });
+          warnings: [...flow.warnings], slotMap: flow.slotMap ? [...flow.slotMap] : (m.hist.slotMap || []) });
         flow.savedId = m.hist.id; save(); toast('History setup updated'); render(); return;
       }
       saveSetup(); render();
@@ -1099,7 +1099,7 @@
       fileName: flow.parsed ? flow.parsed.fileName : '',
       filamentSummary: flow.filamentSummary, answers: { ...flow.answers },
       changes: flow.changes.map(c => ({ ...c })), alreadyRight: [...flow.alreadyRight],
-      warnings: [...flow.warnings], outcome: null, failureReason: '', failureNote: '', presetId: null,
+      warnings: [...flow.warnings], slotMap: flow.slotMap ? [...flow.slotMap] : [], outcome: null, failureReason: '', failureNote: '', presetId: null,
       presetName: suggestedPresetName()
     };
     state.history.unshift(setup);
@@ -1124,6 +1124,7 @@
       <div id="camBox" style="width:100%;aspect-ratio:16/9;background:#000;border-radius:14px;display:flex;align-items:center;justify-content:center;color:#9fb3b0" class="small">Connecting to camera…</div>
       <p class="sub" id="camHint" style="margin-top:12px">Needs <b>LAN mode liveview</b> ON: printer screen → Settings → LAN Only. Same Wi-Fi as the printer.</p>
       <div id="camTemps" style="min-height:96px"></div>
+      <div id="camProgress"></div>
       <div id="camAms"></div>
       <div id="camStatus" class="card muted small" style="display:none"></div>
       <button class="btn" id="camRetry" style="display:none">Reconnect camera</button>
@@ -1190,9 +1191,25 @@
           inUse = [...new Set(flow.slotMap.filter(Boolean))]
             .map(l => res.slots.find(x => x.label === l)).filter(Boolean);
         }
+        if (!inUse.length) {
+          const latest = state.history.find(h => h.slotMap && h.slotMap.length);
+          if (latest) inUse = [...new Set(latest.slotMap.filter(Boolean))]
+            .map(l => res.slots.find(x => x.label === l)).filter(Boolean);
+        }
         if (!inUse.length && res.trayNow !== '' && res.trayNow !== '255') {
           const idx = parseInt(res.trayNow, 10);
           if (!isNaN(idx) && res.slots[idx]) inUse = [res.slots[idx]];
+        }
+        const pr = res.progress || {};
+        const progEl = document.getElementById('camProgress');
+        if (progEl && (pr.layer != null || pr.percent != null)) {
+          const rem = pr.remainingMin != null
+            ? (pr.remainingMin >= 60 ? Math.floor(pr.remainingMin/60) + 'h ' + (pr.remainingMin%60) + 'm' : pr.remainingMin + 'm')
+            : '—';
+          progEl.innerHTML = `<div class="card"><span class="tag">PRINT PROGRESS</span>
+            <div class="row"><span>Layer</span><span class="v">${pr.layer ?? '—'} / ${pr.totalLayers ?? '—'}</span></div>
+            <div class="row"><span>Complete</span><span class="v">${pr.percent ?? '—'}%</span></div>
+            <div class="row"><span>Time left</span><span class="v">${rem}</span></div></div>`;
         }
         const amsEl = document.getElementById('camAms');
         if (amsEl) amsEl.innerHTML = inUse.length ? `
