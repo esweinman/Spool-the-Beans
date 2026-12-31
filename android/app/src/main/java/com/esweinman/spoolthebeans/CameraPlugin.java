@@ -197,6 +197,7 @@ public class CameraPlugin extends Plugin {
                     while (read < len) { int n = sin.read(body, read, len - read); if (n < 0) break; read += n; }
                     String sdp = new String(body, 0, read, "UTF-8");
                     sdp = sdp.replaceAll("(?m)^i=.*\r?\n", "");
+                    sdp = sdp.replaceAll("(?m)^a=x-qt-text-inf:.*\r?\n", "");
                     byte[] fixed = sdp.getBytes("UTF-8");
                     headers = headers.replaceAll("(?i)Content-Length: \\d+", "Content-Length: " + fixed.length);
                     cout.write(headers.getBytes("UTF-8"));
