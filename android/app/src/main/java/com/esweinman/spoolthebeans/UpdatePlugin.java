@@ -148,7 +148,7 @@ public class UpdatePlugin extends Plugin {
                 AtomicLong done = new AtomicLong(0);
                 final long totalF = total;
                 if (total > 1024 * 1024 && code == HttpURLConnection.HTTP_PARTIAL) {
-                    int parts = 8;
+                    int parts = 16;
                     long chunk = (total + parts - 1) / parts;
                     try (RandomAccessFile raf = new RandomAccessFile(apk, "rw")) { raf.setLength(total); }
                     Thread[] threads = new Thread[parts];
@@ -167,7 +167,7 @@ public class UpdatePlugin extends Plugin {
                                 try (InputStream in = c.getInputStream();
                                      RandomAccessFile out = new RandomAccessFile(apk, "rw")) {
                                     out.seek(start);
-                                    byte[] buf = new byte[65536];
+                                    byte[] buf = new byte[262144];
                                     int n, lastPct = -1;
                                     while ((n = in.read(buf)) != -1) {
                                         out.write(buf, 0, n);
@@ -198,7 +198,7 @@ public class UpdatePlugin extends Plugin {
                     conn.connect();
                     try (InputStream in = conn.getInputStream();
                          FileOutputStream out = new FileOutputStream(apk)) {
-                        byte[] buf = new byte[65536];
+                        byte[] buf = new byte[262144];
                         int n, lastPct = -1;
                         while ((n = in.read(buf)) != -1) {
                             out.write(buf, 0, n);
