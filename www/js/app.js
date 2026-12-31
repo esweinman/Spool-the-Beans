@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.3.2';
+  const APP_VERSION_FALLBACK = '1.3.3';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.3.3', date: '2026-12-30', notes: ['Wrong-printer 3MFs now convert automatically on upload — no Convert button. The card says it converted the file for your printer.'] },
     { version: '1.3.2', date: '2026-12-30', notes: ['When geometry says supports are needed, "No supports" is no longer offered — choose Tree standard (more stability), Tree slim (easier to break away), or Normal.'] },
     { version: '1.3.1', date: '2026-12-30', notes: ['Removed the "What are you printing?" question — history matching now runs off the file/object name automatically. Faster builds: Gradle wrapper jar committed, no regeneration steps.'] },
     { version: '1.3.0', date: '2026-12-30', notes: ['Printer is now a preset: it lives at the top of the Presets page (tap to edit model, nozzle, plate, build volume, or change printer). Presets page is grouped into cards: Printer, Filament presets, Process presets, Filament types. Settings is slimmed down to printer connection + app version/changelog. Upload picker no longer greys out .3mf files on Android (type detected from file contents).'] },
@@ -144,7 +145,7 @@
   }
 
   // ---------- Decision flow ----------
-  function startFlow(parsed) {
+  async function startFlow(parsed) {
     flow = {
       parsed, step: 'mismatch', answers: {}, warnings: [], slots: null, slotsError: null,
       changes: [], alreadyRight: [], converted: null, conversionError: null,
@@ -159,6 +160,11 @@
       parsed.printerModel.toLowerCase() !== state.settings.printerModel.toLowerCase();
     flow.mismatch = !!mismatch;
     if (!mismatch) flow.step = 'questions';
+    else {
+      // Convert automatically — no button press needed.
+      const res = await STBParse.convert3MF(parsed, printer());
+      if (res.ok) flow.converted = res.blob; else flow.conversionError = res.reason;
+    }
     screen = 'flow';
     render();
   }
@@ -199,22 +205,12 @@
       </div>
       <div id="convArea">
         ${flow.conversionError ? `<div class="card bad"><b>Not possible.</b><div class="muted small" style="margin-top:5px">${esc(flow.conversionError)}</div></div>` : ''}
-        ${flow.converted ? `<div class="card"><b>Converted file ready.</b><div class="muted small" style="margin-top:5px">Designer settings preserved. Open it in Bambu Studio, confirm the plate, and re-slice before printing.</div></div>` : ''}
+        ${flow.converted ? `<div class="card"><b>Converted file ready.</b><div class="muted small" style="margin-top:5px">Converted it for your ${esc(pr.label)}. Designer settings preserved — open it in Bambu Studio, confirm the plate, and re-slice before printing.</div></div>` : ''}
       </div>
-      ${flow.converted
-        ? `<button class="btn primary" id="dlConverted">Download converted 3MF</button>`
-        : flow.conversionError ? ''
-        : `<button class="btn primary" id="doConvert">Convert to ${esc(pr.label)}</button>`}
+      ${flow.converted ? `<button class="btn primary" id="dlConverted">Download converted 3MF</button>` : ''}
       <button class="btn" id="continueFlow">Continue to questions</button>
       <button class="btn" id="cancelFlow">Cancel</button>
     `);
-    const dc = document.getElementById('doConvert');
-    if (dc) dc.onclick = async () => {
-      dc.textContent = 'Converting…';
-      const res = await STBParse.convert3MF(flow.parsed, printer());
-      if (res.ok) flow.converted = res.blob; else flow.conversionError = res.reason;
-      render();
-    };
     const dl = document.getElementById('dlConverted');
     if (dl) dl.onclick = () => downloadBlob(flow.converted, flow.parsed.fileName.replace(/\.3mf$/i, '') + '-' + state.settings.printerModel.replace(/^Bambu Lab /, '').replace(/\s+/g, '') + '.3mf');
     document.getElementById('continueFlow').onclick = () => { flow.step = 'questions'; render(); };
