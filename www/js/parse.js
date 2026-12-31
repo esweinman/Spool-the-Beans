@@ -104,7 +104,7 @@
         .map(i => ({ objectid: i[1], t: parseT(i[2]) }));
       const fileCache = {};
       const tris = [], colors = [];
-      const MAX_TRIS = 120000;
+      const MAX_TRIS = 320000;
       for (const item of items) {
         const comps = compMap[item.objectid] || [];
         for (const comp of comps.slice(0, 1)) {
@@ -122,7 +122,7 @@
           let m;
           while ((m = vre.exec(body))) verts.push([+m[1], +m[2], +m[3]]);
           const triMatches = [...body.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"(?:[^>]*paint_color="([^"]*)")?/g)];
-          const stride = Math.max(1, Math.ceil(triMatches.length / 40000));
+          const stride = Math.max(1, Math.ceil(triMatches.length / 150000));
           for (let i = 0; i < triMatches.length; i += stride) {
             const tm = triMatches[i];
             const a = verts[+tm[1]], b = verts[+tm[2]], c = verts[+tm[3]];
