@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.8.0';
+  const APP_VERSION_FALLBACK = '1.9.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.9.0', date: '2026-12-31', notes: ['Live tab: watch the printer camera over your local network (needs LAN mode liveview ON on the printer).'] },
     { version: '1.8.0', date: '2026-12-31', notes: ['Print colors: only slots of the chosen material; auto-mapped colors (e.g. A2 grey) show in labels and preview immediately.'] },
     { version: '1.7.9', date: '2026-12-31', notes: ['Choose filament RECOMMENDED option is your calibrated filament preset and picks it explicitly.'] },
     { version: '1.7.8', date: '2026-12-31', notes: ['Slot pick updates project color and preview. Save setup goes to History only; marking Successful adds the preset. Presets page is a finalized list with Export/Delete/Back.'] },
@@ -135,6 +136,7 @@
     home: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/></svg>',
     hist: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
     preset: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
+    live: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg>',
     upload: '<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#14b8a6" stroke-width="1.7"><path d="M12 16V4m0 0 4 4m-4-4L8 8"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>'
   };
 
@@ -152,8 +154,12 @@
         ${navBtn('home', ICONS.home, 'Home')}
         ${navBtn('history', ICONS.hist, 'History')}
         ${navBtn('presets', ICONS.preset, 'Presets')}
+        ${navBtn('live', ICONS.live, 'Live')}
       </nav>`;
-    $app.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => { screen = b.dataset.nav; render(); });
+    $app.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => {
+      if (screen === 'live' && b.dataset.nav !== 'live') stopCamera();
+      screen = b.dataset.nav; render();
+    });
   }
 
   // ---------- Home ----------
@@ -895,7 +901,7 @@
       state.presets.find(x => x.kind === 'filament' && x.filament && filamentName &&
       (!x.printer || x.printer.toLowerCase() === state.settings.printerModel.toLowerCase()) &&
       (filamentName.toLowerCase().includes(x.filament.toLowerCase().split(' ')[0]) || x.filament.toLowerCase().includes(filamentName.toLowerCase().split(' ')[0])));
-    if (cal) {
+    if (cal && !a.filamentPreset) {
       changes.push({ tab: 'Filament', setting: 'Filament preset', from: filamentName, to: cal.name });
       if (cal.flowRatio) add('Filament', 'Flow ratio', get('filament_flow_ratio'), cal.flowRatio);
       if (cal.kFactor) add('Filament', 'Pressure advance (K)', get('pressure_advance'), cal.kFactor);
@@ -1053,6 +1059,50 @@
     save();
     toast('Setup saved to History');
     return setup.id;
+  }
+
+  // ---------- Live camera ----------
+  function cameraPlugin() {
+    return window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.PrinterCamera;
+  }
+  function stopCamera() {
+    const cam = cameraPlugin();
+    if (cam) cam.stop().catch(() => {});
+  }
+  function renderLive() {
+    const st = state.settings;
+    shell(`
+      <h2>Live</h2>
+      <div id="camBox" style="width:100%;aspect-ratio:16/9;background:#000;border-radius:14px;display:flex;align-items:center;justify-content:center;color:#9fb3b0" class="small">Connecting to camera…</div>
+      <p class="sub" style="margin-top:12px">Needs <b>LAN mode liveview</b> ON: printer screen → Settings → LAN Only. Same Wi-Fi as the printer.</p>
+      <div id="camStatus" class="card muted small">Reading printer status…</div>
+      <button class="btn" id="camRetry">Reconnect camera</button>
+    `);
+    const start = () => {
+      const cam = cameraPlugin();
+      const box = document.getElementById('camBox');
+      if (!cam) { box.textContent = 'Camera needs the installed app.'; return; }
+      if (!st.printerIp || !st.printerAccessCode) {
+        box.textContent = 'Add printer IP + LAN code in Settings → Printer connection.';
+        return;
+      }
+      const r = box.getBoundingClientRect();
+      cam.start({
+        url: `rtsps://bblp:${st.printerAccessCode.trim()}@${st.printerIp.trim()}:322/streaming/live/1`,
+        x: Math.round(r.left), y: Math.round(r.top),
+        width: Math.round(r.width), height: Math.round(r.height)
+      }).catch(e => { box.textContent = 'Camera failed: ' + e.message; });
+    };
+    document.getElementById('camRetry').onclick = () => { stopCamera(); setTimeout(start, 300); };
+    setTimeout(start, 60);
+    STBPrinter.readSlots(st).then(res => {
+      const el = document.getElementById('camStatus');
+      if (!el || screen !== 'live') return;
+      el.innerHTML = res.ok
+        ? '<b>Printer reachable.</b> Slots: ' + res.slots.map(sl =>
+            `${esc(sl.label)} ${sl.empty ? 'empty' : esc(sl.type)}`).join(' · ')
+        : 'Printer status unavailable: ' + esc(res.reason || '');
+    });
   }
 
   // ---------- History / setup detail ----------
@@ -1776,6 +1826,7 @@
     if (screen === 'printerPicker') renderPrinterPicker();
     else if (screen === 'home') renderHome();
     else if (screen === 'flow') renderFlow();
+    else if (screen === 'live') renderLive();
     else if (screen === 'history') renderHistory();
     else if (screen === 'setup') renderSetup();
     else if (screen === 'presets') renderPresets();
