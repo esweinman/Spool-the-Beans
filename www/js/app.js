@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.1.0';
+  const APP_VERSION_FALLBACK = '1.2.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.2.0', date: '2026-12-30', notes: ['Updates are fully in-app: a popup on open when a new version exists, download with progress inside the app, then Android\'s install confirm. No browser, no Downloads folder.'] },
     { version: '1.1.0', date: '2026-12-28', notes: ['First-run printer picker: pick your printer from a searchable list before anything else; change it later in Settings. Printer-specific logic (live slots, AMS/aux mapping, Bambu Studio tabs, 3MF conversion) now applies only where your printer has that feature. Removed no-file mode.'] },
     { version: '1.0.0', date: '2026-12-28', notes: ['First full build: upload 3MF/STL, printer-mismatch comparison + conversion, smart branching, live AMS/external slot check, changes by Bambu Studio tab, history with success/failure learning loop, Presets page, editable filament types and presets, preset file import/export, update check on open.'] }
   ];
@@ -918,6 +919,44 @@
     }
     return false;
   }
+  function showUpdatePopup(latest, apkUrl) {
+    if (document.getElementById('updateModal')) return;
+    const modal = document.createElement('div');
+    modal.id = 'updateModal';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:20px';
+    modal.innerHTML = `<div class="card" style="max-width:420px;width:100%;margin:0">
+      <span class="tag">UPDATE AVAILABLE</span>
+      <div style="margin-top:10px">Version <b>${esc(latest)}</b> is ready (you have ${esc(appVersion)}).</div>
+      <div class="muted small" style="margin-top:6px">Downloads and installs inside the app. Android asks you to confirm once.</div>
+      <div id="updateProgress" class="small" style="margin-top:10px;display:none"></div>
+      <button class="btn primary" id="updateNow" style="margin-top:14px">Update now</button>
+      <button class="btn" id="updateLater" style="margin-top:10px">Later</button>
+    </div>`;
+    document.body.appendChild(modal);
+    document.getElementById('updateLater').onclick = () => modal.remove();
+    document.getElementById('updateNow').onclick = async () => {
+      const btn = document.getElementById('updateNow');
+      const prog = document.getElementById('updateProgress');
+      const plugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AppUpdate;
+      if (!plugin) { window.location.href = apkUrl; return; }
+      btn.disabled = true; btn.textContent = 'Downloading…';
+      prog.style.display = 'block'; prog.textContent = 'Downloading update… 0%';
+      let handle = null;
+      try {
+        handle = await plugin.addListener('downloadProgress', ev => {
+          prog.textContent = 'Downloading update… ' + ev.percent + '%';
+        });
+        await plugin.downloadAndInstall({ url: apkUrl });
+        prog.textContent = 'Downloaded — confirm the install.';
+        btn.textContent = 'Installing…';
+      } catch (e) {
+        prog.textContent = e.message || 'Update failed';
+        btn.disabled = false; btn.textContent = 'Try again';
+      } finally {
+        if (handle && handle.remove) handle.remove();
+      }
+    };
+  }
   async function checkForUpdate(manual) {
     try {
       const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
@@ -926,19 +965,7 @@
       const latest = (rel.tag_name || '').replace(/^v/, '');
       const apk = (rel.assets || []).find(a => /\.apk$/i.test(a.name));
       if (latest && isNewer(latest, appVersion) && apk) {
-        const html = `<div class="card"><span class="tag">UPDATE</span>
-          <div class="small" style="margin-top:7px">Version ${esc(latest)} is available (you have ${esc(appVersion)}).</div>
-          <a href="${esc(apk.browser_download_url)}" style="text-decoration:none"><button class="btn primary">Download &amp; install update</button></a>
-          <div class="muted small" style="margin-top:6px">Android will ask you to confirm the install once.</div></div>`;
-        const slot = document.getElementById('updateResult');
-        if (slot) slot.innerHTML = html;
-        else {
-          const banner = document.createElement('div');
-          banner.innerHTML = html;
-          banner.style.cssText = 'position:fixed;left:12px;right:12px;bottom:96px;z-index:60;max-width:536px;margin:0 auto';
-          document.body.appendChild(banner);
-          setTimeout(() => banner.remove(), 20000);
-        }
+        showUpdatePopup(latest, apk.browser_download_url);
       } else if (manual) {
         const slot = document.getElementById('updateResult');
         if (slot) slot.innerHTML = `<div class="card muted">You're on the latest version (${esc(appVersion)}).</div>`;
@@ -974,6 +1001,9 @@
     e.target.value = '';
   });
 
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkForUpdate(false);
+  });
   fetch('version.json').then(r => r.ok ? r.json() : null)
     .then(v => { if (v && v.version) appVersion = v.version; })
     .catch(() => {})
