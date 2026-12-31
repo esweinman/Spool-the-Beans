@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.32';
+  const APP_VERSION_FALLBACK = '1.9.33';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1275,6 +1275,10 @@
         const preset = state.presets.find(p => p.id === s.presetId);
         if (preset) preset.status = outcome === 'success' ? 'proven' : 'failed';
       }
+      if (outcome === 'success') {
+        state.history = state.history.filter(x => x.id !== s.id);
+        save(); screen = 'presets'; render(); return;
+      }
       save(); render();
     };
     document.getElementById('editSetup').onclick = () => {
@@ -1340,6 +1344,7 @@
       : st === 'failed' ? '<span class="tag bad">FAILED</span>'
       : '<span class="tag warn">ONGOING</span>';
   }
+  let editingPresets = false;
   function renderPresets() {
     const processPresets = state.presets.filter(p => p.kind === 'process');
     shell(`
@@ -1352,12 +1357,14 @@
           ${(p.changes || []).map(c => `<div class="row"><span>${esc(c.setting)}</span><span class="v">${esc(c.to)}</span></div>`).join('')}
           <div class="btnrow" style="margin-top:10px">
             <button class="btn" data-export-one="${p.id}">Export</button>
-            <button class="btn" data-delete-preset="${p.id}">Delete</button>
+            ${editingPresets ? `<button class="btn" data-delete-preset="${p.id}">Delete</button>` : ''}
           </div>
         </div>`).join('') : '<div class="muted small">None yet. Mark a saved setup Successful to add its preset here.</div>'}
       </div>
+      <button class="btn" id="editPresets">${editingPresets ? 'Done editing' : 'Edit'}</button>
       <button class="btn" id="presetsBack">Back</button>
     `);
+    document.getElementById('editPresets').onclick = () => { editingPresets = !editingPresets; render(); };
     document.getElementById('presetsBack').onclick = () => { screen = 'home'; render(); };
     $app.querySelectorAll('[data-delete-preset]').forEach(b => b.onclick = () => {
       state.presets = state.presets.filter(x => x.id !== b.dataset.deletePreset);
