@@ -1,9 +1,11 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.5.3';
+  const APP_VERSION_FALLBACK = '1.5.5';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.5.5', date: '2026-12-30', notes: ['Already-right now checks the file\'s actual settings against Fast preset targets — a setting already at the target is listed as already right, not as a change.'] },
+    { version: '1.5.4', date: '2026-12-30', notes: ['Background update check now runs hourly instead of every 6 hours, so the icon badge appears sooner. Settings gets a Send test notification button to verify badges.'] },
     { version: '1.5.3', date: '2026-12-30', notes: ['Slot mapping now checks against the filament you chose, not just the file\'s original filament — choosing PETG no longer warns that no slot matches the file\'s PLA.'] },
     { version: '1.5.2', date: '2026-12-30', notes: ['Filament recommendation is now part-based: functional parts (tool/case/bracket/mount…) recommend PETG, decorative parts recommend PLA, flexible parts recommend TPU if you have it — with the reason shown.'] },
     { version: '1.5.1', date: '2026-12-30', notes: ['Choose filament second choice is now a different material (e.g. PETG when the recommendation is PLA), not another PLA.'] },
@@ -486,7 +488,24 @@
     if (a.speed === 'fast') {
       const fast = state.presets.find(x => x.name.includes('- Fast') &&
         (!x.printer || x.printer.toLowerCase() === state.settings.printerModel.toLowerCase()));
-      if (fast) for (const c of fast.changes) if (!changes.some(x => x.setting === c.setting)) changes.push({ ...c });
+      if (fast) {
+        const keyFor = {
+          'Layer height': 'layer_height', 'Ironing': 'ironing_type',
+          'Sparse infill density': 'sparse_infill_density',
+          'Sparse infill pattern': 'sparse_infill_pattern',
+          'Top shell layers': 'top_shell_layers',
+          'Bottom shell layers': 'bottom_shell_layers',
+          'Outer wall speed': 'outer_wall_speed',
+          'Initial layer speed': 'initial_layer_speed'
+        };
+        for (const c of fast.changes) {
+          if (changes.some(x => x.setting === c.setting)) continue;
+          const cur = keyFor[c.setting] ? get(keyFor[c.setting]) : null;
+          const norm = v => String(v == null ? '' : v).toLowerCase().replace(/\s*(mm\/s|mm|%)\s*$/, '').trim();
+          if (cur != null && norm(cur) === norm(c.to)) already.push(`${c.setting}: ${c.to}`);
+          else changes.push({ ...c, from: cur != null ? String(cur) : c.from });
+        }
+      }
       else {
         add('Quality', 'Layer height', get('layer_height'), '0.28');
         add('Quality', 'Ironing', get('ironing_type'), 'none');
@@ -532,7 +551,8 @@
     // Already-right from file settings that need no change
     if (s) {
       if (get('wall_loops')) already.push(`Wall loops: ${get('wall_loops')}`);
-      if (get('sparse_infill_density')) already.push(`Sparse infill: ${get('sparse_infill_density')} ${get('sparse_infill_pattern') || ''}`.trim());
+      if (get('sparse_infill_density') && !changes.some(c => c.setting === 'Sparse infill density'))
+        already.push(`Sparse infill: ${get('sparse_infill_density')} ${get('sparse_infill_pattern') || ''}`.trim());
       if (!changes.some(c => c.setting === 'Top shell layers') && get('top_shell_layers'))
         already.push(`Top shell layers: ${get('top_shell_layers')}`);
     }
@@ -1017,7 +1037,7 @@
       <h2>App</h2>
       <div class="card">
         <div class="row"><span class="k">App version</span><span class="v">${esc(appVersion)}</span></div>
-        <button class="btn" id="checkUpdate">Check for update</button>
+        <button class="btn" id="checkUpdate">Check for update</button><button class="btn" id="testNotif">Send test notification</button>
         <div id="updateResult"></div>
       </div>
       <div class="card listitem" id="changelogCard">
@@ -1049,6 +1069,11 @@
         : `<div class="card bad"><span class="tag bad">FAILED</span><div class="small" style="margin-top:7px">${esc(res.reason)}</div></div>`;
     };
     document.getElementById('checkUpdate').onclick = () => checkForUpdate(true);
+    document.getElementById('testNotif').onclick = () => {
+      const upd = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AppUpdate;
+      if (upd && upd.notifyUpdate) { upd.notifyUpdate({ version: 'test' }); toast('Test notification sent — check the app icon'); }
+      else toast('Notifications only work in the installed app');
+    };
     const sEye = document.getElementById('sCodeEye');
     if (sEye) sEye.onclick = () => {
       const i = document.getElementById('sCode');

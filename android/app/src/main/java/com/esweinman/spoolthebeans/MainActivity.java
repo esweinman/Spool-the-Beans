@@ -27,11 +27,11 @@ public class MainActivity extends BridgeActivity {
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, 7);
         }
-        PeriodicWorkRequest req = new PeriodicWorkRequest.Builder(UpdateCheckWorker.class, 6, TimeUnit.HOURS)
+        PeriodicWorkRequest req = new PeriodicWorkRequest.Builder(UpdateCheckWorker.class, 1, TimeUnit.HOURS)
                 .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build();
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-                "update-check", ExistingPeriodicWorkPolicy.KEEP, req);
+                "update-check", ExistingPeriodicWorkPolicy.UPDATE, req);
         WorkManager.getInstance(this).enqueue(new OneTimeWorkRequest.Builder(UpdateCheckWorker.class)
                 .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build());
