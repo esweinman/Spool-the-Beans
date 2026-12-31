@@ -5,6 +5,10 @@ import android.os.PowerManager;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.content.ContentValues;
+import android.provider.MediaStore;
+import android.util.Base64;
+import java.io.OutputStream;
 
 import androidx.core.content.FileProvider;
 
@@ -30,6 +34,24 @@ import java.net.URL;
  */
 @CapacitorPlugin(name = "AppUpdate")
 public class UpdatePlugin extends Plugin {
+
+    @PluginMethod
+    public void saveFile(PluginCall call) {
+        try {
+            String name = call.getString("name", "file.3mf");
+            byte[] data = Base64.decode(call.getString("data", ""), Base64.DEFAULT);
+            ContentValues cv = new ContentValues();
+            cv.put(MediaStore.Downloads.DISPLAY_NAME, name);
+            cv.put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream");
+            Uri uri = getContext().getContentResolver().insert(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+            if (uri == null) { call.reject("Could not create file in Downloads"); return; }
+            try (OutputStream os = getContext().getContentResolver().openOutputStream(uri)) {
+                os.write(data);
+            }
+            call.resolve();
+        } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+    }
 
     @PluginMethod
     public void notifyUpdate(PluginCall call) {

@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.53';
+  const APP_VERSION_FALLBACK = '1.9.54';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -514,7 +514,16 @@
     document.getElementById('cancelFlow').onclick = () => { flow = null; screen = 'home'; render(); };
   }
 
-  function downloadBlob(blob, name) {
+  async function downloadBlob(blob, name) {
+    const plugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AppUpdate;
+    if (plugin && plugin.saveFile) {
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < buf.length; i += 32768)
+        bin += String.fromCharCode.apply(null, buf.subarray(i, i + 32768));
+      try { await plugin.saveFile({ name, data: btoa(bin) }); toast('Saved to Downloads: ' + name); return; }
+      catch (e) { toast('Save failed: ' + (e.message || e)); return; }
+    }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = name;
@@ -708,7 +717,7 @@
     $app.querySelectorAll('[data-sup]').forEach(b => b.onclick = () => {
       supChoice = b.dataset.sup;
       $app.querySelectorAll('[data-sup]').forEach(x => x.style.outline = x === b ? '2px solid var(--accent)' : '');
-      document.getElementById('supNext').disabled = false;
+      const sn = document.getElementById('supNext'); sn.disabled = false; sn.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
     const supNext = document.getElementById('supNext');
     if (supNext) supNext.onclick = () => {
