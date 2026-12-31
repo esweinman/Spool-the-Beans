@@ -60,7 +60,7 @@ jobs:
           cd android
           APP_VERSION_NAME="$VERSION" APP_VERSION_CODE="${{ github.run_number }}" \
             ./gradlew $TASK --parallel --build-cache --configure-on-demand \
-              -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease
+              -x lintVitalRelease -x lintVitalAnalyzeRelease
           cp "$OUT" "../spool-the-beans-$VERSION.apk"
           cd ..
           gh release create "v$VERSION" "spool-the-beans-$VERSION.apk" \
