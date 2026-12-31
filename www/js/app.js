@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.4.8';
+  const APP_VERSION_FALLBACK = '1.5.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.5.0', date: '2026-12-30', notes: ['New Choose filament step before results: recommended filament (yellow badge), a fine second choice, or pick from the full list. Live slots no longer show -1% remaining.'] },
     { version: '1.4.8', date: '2026-12-30', notes: ['Walkthrough now says to use the serial number from the Bambu Lab X2D row. LAN code fields get an eye icon to show what you typed.'] },
     { version: '1.4.7', date: '2026-12-30', notes: ['Connection walkthrough simplified to 2 steps: IP + access code fields right under Step 1 (same printer page), serial under Step 2.'] },
     { version: '1.4.6', date: '2026-12-30', notes: ['Connection walkthrough corrected for the X2D: access code is under Settings → LAN Only, serial under Device and Serial Number.'] },
@@ -268,6 +269,7 @@
       { v: 'standard', label: 'Standard', rec: speedRec === 'standard' },
       { v: 'fast', label: 'Fast — functional part', rec: speedRec === 'fast' },
       { v: 'fine', label: 'Fine finish', rec: speedRec === 'fine' }] });
+    qs.push({ id: 'filamentChoice', q: 'Choose filament', type: 'filamentChoice' });
     return qs;
   }
 
@@ -311,6 +313,23 @@
     } else if (q.type === 'text') {
       body += `<input type="text" id="qText" placeholder="${esc(q.placeholder || '')}" value="${esc(flow.answers[q.id] || '')}">
                <button class="btn primary" id="qNext">Next</button>`;
+    } else if (q.type === 'filamentChoice') {
+      const projType = (flow.projectFilaments[0] && flow.projectFilaments[0].type) || '';
+      const projPreset = (flow.projectFilaments[0] && flow.projectFilaments[0].preset) || '';
+      const cal = state.presets.find(x => x.kind === 'filament' && projPreset &&
+        projPreset.toLowerCase().includes(x.filament.toLowerCase().split(' ')[0]));
+      const sameMat = state.filaments.filter(f => !projType || f.material === projType);
+      const recName = (cal && cal.filament) || (sameMat[0] && sameMat[0].name) || state.filaments[0].name;
+      const second = sameMat.find(f => f.name !== recName) || state.filaments.find(f => f.name !== recName);
+      const rest = state.filaments.filter(f => f.name !== recName && (!second || f.name !== second.name));
+      body += `<button class="opt" data-fil="${esc(recName)}">${esc(recName)} <span style="background:#f5c518;color:#111;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;vertical-align:2px">RECOMMENDED</span><small>${cal ? 'Your calibrated preset: ' + esc(cal.name) : 'Best match for this file'}</small></button>`;
+      if (second) body += `<button class="opt" data-fil="${esc(second.name)}">${esc(second.name)}<small>Fine second choice</small></button>`;
+      body += `<button class="opt" id="filListBtn">Choose from list<small>Pick a different filament</small></button>
+        <div id="filList" style="display:none">
+          <label class="f">Filament</label>
+          <select id="qFilChoice">${rest.map(f => `<option>${esc(f.name)}</option>`).join('')}</select>
+          <button class="btn primary" id="filListNext">Next</button>
+        </div>`;
     } else if (q.type === 'filament') {
       body += `<label class="f">Filament</label>
         <select id="qFilament">${state.filaments.map(f => `<option>${esc(f.name)}</option>`).join('')}</select>
@@ -324,6 +343,22 @@
       flow.answers[q.id] = b.dataset.v;
       flow.qi++; render();
     });
+    $app.querySelectorAll('[data-fil]').forEach(b => b.onclick = () => {
+      flow.answers.filamentChoice = b.dataset.fil;
+      flow.answers.filament = b.dataset.fil;
+      flow.qi++; render();
+    });
+    const filListBtn = document.getElementById('filListBtn');
+    if (filListBtn) filListBtn.onclick = () => {
+      document.getElementById('filList').style.display = 'block';
+      filListBtn.style.display = 'none';
+    };
+    const filListNext = document.getElementById('filListNext');
+    if (filListNext) filListNext.onclick = () => {
+      flow.answers.filamentChoice = document.getElementById('qFilChoice').value;
+      flow.answers.filament = flow.answers.filamentChoice;
+      flow.qi++; render();
+    };
     const next = document.getElementById('qNext');
     if (next) next.onclick = () => {
       if (q.type === 'text') flow.answers[q.id] = document.getElementById('qText').value.trim();
@@ -503,7 +538,7 @@
       <div class="card"><span class="tag">LIVE SLOTS</span>
         <div class="slotgrid">${flow.slots.map(s => `
           <div class="slot"><div class="lab">${esc(s.label)}</div>
-          <div class="meta">${s.empty ? 'Empty' : `${s.colour ? `<span class="swatch" style="background:${esc(s.colour)}"></span>` : ''}${esc(s.type)} ${esc(s.colour)}${s.remain != null ? `<br>${s.remain}% remaining` : ''}`}</div></div>`).join('')}
+          <div class="meta">${s.empty ? 'Empty' : `${s.colour ? `<span class="swatch" style="background:${esc(s.colour)}"></span>` : ''}${esc(s.type)} ${esc(s.colour)}${s.remain != null && s.remain >= 0 ? `<br>${s.remain}% remaining` : ''}`}</div></div>`).join('')}
         </div></div>`
       : `<div class="card warn"><span class="tag warn">PRINTER</span><div class="small" style="margin-top:7px">Live slot check is off — add your printer IP, serial, and access code in Settings to enable it. Until then, check slot/nozzle mapping yourself before printing.</div></div>`;
     shell(`
