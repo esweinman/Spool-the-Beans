@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.4.0';
+  const APP_VERSION_FALLBACK = '1.4.1';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.4.1', date: '2026-12-30', notes: ['Each question now marks the recommended option for this file with a yellow RECOMMENDED badge (supports by overhang severity, brim by shape, speed/finish by size and designer layer height).'] },
     { version: '1.4.0', date: '2026-12-30', notes: ['Changelog is now a card in Settings — tap to open the 3 most recent changes. The app checks for updates in the background every 6 hours and puts a badge/notification on its icon when a new version is ready.'] },
     { version: '1.3.4', date: '2026-12-30', notes: ['Update popup cleaned up: solid card, just the version and Update now, then Android\'s own install prompt.'] },
     { version: '1.3.3', date: '2026-12-30', notes: ['Wrong-printer 3MFs now convert automatically on upload — no Convert button. The card says it converted the file for your printer.'] },
@@ -237,16 +238,29 @@
     if (!fileSaysFilament) qs.push({ id: 'filament', q: 'What filament, and how many?', type: 'filament' });
     const flags = p ? STBParse.geometryFlags(p.geo, printer().buildVolume) : [];
     flow.geoFlags = flags;
-    if (flags.some(f => f.id === 'overhang'))
+    const geo = p && p.geo;
+    const maxDim = geo ? Math.max(...geo.size) : 0;
+    if (flags.some(f => f.id === 'overhang')) {
+      const rec = geo && geo.overhangRatio > 0.25 ? 'normal' : 'tree-standard';
       qs.push({ id: 'supports', q: 'Supports are needed. Which kind?', type: 'choice', options: [
-        { v: 'tree-standard', label: 'Tree — standard', sub: 'More stability' },
+        { v: 'tree-standard', label: 'Tree — standard', sub: 'More stability', rec: rec === 'tree-standard' },
         { v: 'tree-slim', label: 'Tree — slim', sub: 'Easier to break away' },
-        { v: 'normal', label: 'Normal supports', sub: 'Strongest, harder to remove' }] });
-    if (flags.some(f => ['flat', 'tall', 'thin'].includes(f.id)))
+        { v: 'normal', label: 'Normal supports', sub: 'Strongest, harder to remove', rec: rec === 'normal' }] });
+    }
+    if (flags.some(f => ['flat', 'tall', 'thin'].includes(f.id))) {
+      const rec = flags.some(f => f.id === 'flat') ? 'outer' : 'auto';
       qs.push({ id: 'brim', q: 'Brim?', type: 'choice', options: [
-        { v: 'auto', label: 'Auto brim' }, { v: 'outer', label: 'Outer brim only' }, { v: 'none', label: 'No brim' }] });
+        { v: 'auto', label: 'Auto brim', rec: rec === 'auto' },
+        { v: 'outer', label: 'Outer brim only', rec: rec === 'outer' },
+        { v: 'none', label: 'No brim' }] });
+    }
+    const lh = p && p.settings && parseFloat(p.settings.layer_height);
+    const speedRec = (lh && lh <= 0.12) || (maxDim && maxDim < 50) ? 'fine'
+      : (lh && lh >= 0.28) || maxDim > 150 ? 'fast' : 'standard';
     qs.push({ id: 'speed', q: 'Speed or finish?', type: 'choice', options: [
-      { v: 'standard', label: 'Standard' }, { v: 'fast', label: 'Fast — functional part' }, { v: 'fine', label: 'Fine finish' }] });
+      { v: 'standard', label: 'Standard', rec: speedRec === 'standard' },
+      { v: 'fast', label: 'Fast — functional part', rec: speedRec === 'fast' },
+      { v: 'fine', label: 'Fine finish', rec: speedRec === 'fine' }] });
     return qs;
   }
 
@@ -272,8 +286,8 @@
           id: 'past', type: 'choice',
           q: `You've printed this type before (${past.date}${past.outcome ? ', ' + past.outcome : ''}). Use that setup?`,
           options: [
-            { v: 'same', label: 'Same as last time', sub: past.filamentSummary || '' },
-            { v: 'adjust', label: 'Start from last time, adjust for what happened' },
+            { v: 'same', label: 'Same as last time', sub: past.filamentSummary || '', rec: past.outcome !== 'failed' },
+            { v: 'adjust', label: 'Start from last time, adjust for what happened', rec: past.outcome === 'failed' },
             { v: 'fresh', label: 'Fresh answers' }
           ]
         });
@@ -286,7 +300,7 @@
     if (flow.geoFlags && flow.geoFlags.length && flow.qi === 0)
       body += flow.geoFlags.map(f => `<div class="card warn"><span class="tag warn">GEOMETRY</span><div class="small" style="margin-top:7px">${esc(f.text)}</div></div>`).join('');
     if (q.type === 'choice') {
-      body += q.options.map(o => `<button class="opt" data-v="${esc(o.v)}">${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('');
+      body += q.options.map(o => `<button class="opt" data-v="${esc(o.v)}">${esc(o.label)}${o.rec ? ' <span style="background:#f5c518;color:#111;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;vertical-align:2px">RECOMMENDED</span>' : ''}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('');
     } else if (q.type === 'text') {
       body += `<input type="text" id="qText" placeholder="${esc(q.placeholder || '')}" value="${esc(flow.answers[q.id] || '')}">
                <button class="btn primary" id="qNext">Next</button>`;
