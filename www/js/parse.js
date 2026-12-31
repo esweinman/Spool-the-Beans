@@ -114,7 +114,7 @@
     const isBinary = buffer.byteLength >= 84 && 84 + view.getUint32(80, true) * 50 === buffer.byteLength;
     if (isBinary) {
       const n = view.getUint32(80, true);
-      const step = Math.max(1, Math.floor(n / 20000));
+      const step = Math.max(1, Math.floor(n / 250000));
       for (let i = 0; i < n; i += step) {
         const o = 84 + i * 50 + 12;
         for (let v = 0; v < 3; v++)
@@ -125,7 +125,7 @@
       const re = /vertex\s+([-\d.eE+]+)\s+([-\d.eE+]+)\s+([-\d.eE+]+)/g;
       let m, all = [];
       while ((m = re.exec(text))) all.push([+m[1], +m[2], +m[3]]);
-      const step = Math.max(1, Math.floor(all.length / 60000)) * 3;
+      const step = Math.max(1, Math.floor(all.length / 750000)) * 3;
       for (let i = 0; i + 2 < all.length; i += step) tris.push(all[i], all[i + 1], all[i + 2]);
     }
     return { kind: 'stl', fileName, settings: null, printerModel: null, filaments: [], geo: analyzeTriangles(tris), mesh: tris };

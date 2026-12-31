@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.6.5';
+  const APP_VERSION_FALLBACK = '1.6.6';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.6.6', date: '2026-12-31', notes: ['3MF preview popup: colored model, drag to move, pinch to zoom.', 'STL preview: correct WebGL render, tap for drag-to-rotate popup.'] },
     { version: '1.6.5', date: '2026-12-31', notes: ['Tap the preview for a big 3D popup: drag to rotate, pinch to zoom, tap outside to close.', 'Settings: Printer, Filament presets, and Printer connection are buttons opening their own windows.'] },
     { version: '1.6.4', date: '2026-12-31', notes: ['Export process presets from the Presets page: tick which ones, each downloads as a Bambu Studio-importable .json.'] },
     { version: '1.6.3', date: '2026-12-31', notes: ['One Save setup + preset button does both: saves the print run to History and the settings as a preset (suggested name), linked together.'] },
@@ -219,7 +220,13 @@
 
   function platePreviewHtml() {
     const plates = flow && flow.parsed && flow.parsed.plates;
-    if (!plates || !plates.length) return '';
+    if (!plates || !plates.length) {
+      if (flow && flow.parsed && flow.parsed.kind === 'stl' && flow.parsed.mesh && flow.parsed.mesh.length)
+        return `<div class="card"><span class="tag">PREVIEW</span>
+          <canvas id="previewCanvas" style="width:100%;height:280px;display:block;cursor:pointer;margin-top:10px"></canvas>
+          <div class="muted small" style="text-align:center">Tap to open 3D</div></div>`;
+      return '';
+    }
     const idx = Math.min(flow.plateIdx || 0, plates.length - 1);
     return `<div class="card"><span class="tag">PREVIEW</span>
       <img id="previewImg" src="${plates[idx].img}" alt="Plate ${plates[idx].index} preview" style="width:100%;border-radius:12px;margin-top:10px;display:block;cursor:pointer">
@@ -233,65 +240,97 @@
     });
     const img = document.getElementById('previewImg');
     if (img) img.onclick = open3DViewer;
+    const pc = document.getElementById('previewCanvas');
+    if (pc) { pc.onclick = openSTLViewer; renderSTL(pc, flow.parsed.mesh, 0.9, 0.7, 1); }
   }
 
-  // Tap preview -> big popup with drag-to-rotate 3D mesh. Tap outside to close.
-  function open3DViewer() {
+
+  // Correct STL render: WebGL, real depth buffer + face normals.
+  function renderSTL(cv, mesh, ax, ay, zoom) {
+    const gl = cv.getContext('webgl', { antialias: true });
+    if (!gl) return false;
+    const dpr = window.devicePixelRatio || 1;
+    const w = cv.clientWidth, h = cv.clientHeight;
+    if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
+    gl.viewport(0, 0, cv.width, cv.height);
+    if (!cv._stlProg) {
+      const vs = `attribute vec3 p; attribute vec3 n; uniform mat4 m; varying float l;
+        void main(){ gl_Position = m * vec4(p,1.0);
+          vec3 light = normalize(vec3(0.4,0.6,0.8));
+          l = 0.35 + 0.65 * abs(dot(normalize(n), light)); }`;
+      const fs = `precision mediump float; varying float l;
+        void main(){ gl_FragColor = vec4(vec3(0.08,0.72,0.65) * l, 1.0); }`;
+      const sh = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+      const prog = gl.createProgram();
+      gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs));
+      gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(prog);
+      // positions + flat normals, centered
+      let mn = [1e9,1e9,1e9], mx = [-1e9,-1e9,-1e9];
+      for (const v of mesh) for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], v[i]); mx[i] = Math.max(mx[i], v[i]); }
+      const c = mn.map((v, i) => (v + mx[i]) / 2);
+      const span = Math.max(mx[0]-mn[0], mx[1]-mn[1], mx[2]-mn[2]) || 1;
+      const pos = new Float32Array(mesh.length * 3);
+      const nor = new Float32Array(mesh.length * 3);
+      for (let i = 0; i + 2 < mesh.length; i += 3) {
+        const a = mesh[i], b = mesh[i+1], d = mesh[i+2];
+        const ux = b[0]-a[0], uy = b[1]-a[1], uz = b[2]-a[2];
+        const vx = d[0]-a[0], vy = d[1]-a[1], vz = d[2]-a[2];
+        let nx = uy*vz-uz*vy, ny = uz*vx-ux*vz, nz = ux*vy-uy*vx;
+        const nl = Math.hypot(nx, ny, nz) || 1; nx/=nl; ny/=nl; nz/=nl;
+        for (let k = 0; k < 3; k++) {
+          const v = mesh[i+k], o = (i+k) * 3;
+          pos[o] = (v[0]-c[0]) / span * 2;
+          pos[o+1] = (v[1]-c[1]) / span * 2;
+          pos[o+2] = (v[2]-c[2]) / span * 2;
+          nor[o] = nx; nor[o+1] = ny; nor[o+2] = nz;
+        }
+      }
+      const buf = data => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+        gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return b; };
+      cv._stlProg = prog; cv._stlPos = buf(pos); cv._stlNor = buf(nor);
+      cv._stlCount = mesh.length;
+    }
+    const prog = cv._stlProg;
+    gl.useProgram(prog);
+    gl.enable(gl.DEPTH_TEST);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const bind = (name, buf) => { const loc = gl.getAttribLocation(prog, name);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0); };
+    bind('p', cv._stlPos); bind('n', cv._stlNor);
+    // MVP: rotate Z-up model: Rx(ax) after Rz(ay), aspect-correct, zoom
+    const ca = Math.cos(ax), sa = Math.sin(ax), cb = Math.cos(ay), sb = Math.sin(ay);
+    const aspect = w / h, s = 0.85 * zoom;
+    const sx = s / Math.max(1, aspect), sy = s * Math.min(1, aspect);
+    // column-major: scale * Rx * Rz, with y/z swap so model Z is up
+    const m = new Float32Array([
+      sx*cb, sy*ca*sb, -sa*sb, 0,
+      -sx*sb, sy*ca*cb, -sa*cb, 0,
+      0, sy*sa, ca, 0,
+      0, 0, 0, 1
+    ]);
+    gl.uniformMatrix4fv(gl.getUniformLocation(prog, 'm'), false, m);
+    gl.drawArrays(gl.TRIANGLES, 0, cv._stlCount);
+    return true;
+  }
+
+  function openSTLViewer() {
     const mesh = flow && flow.parsed && flow.parsed.mesh;
+    if (!mesh || !mesh.length) return;
     const modal = document.createElement('div');
     modal.style.cssText = 'position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:14px';
     modal.innerHTML = `<div class="card" style="width:100%;max-width:640px;margin:0;background:#141a20">
       <span class="tag">3D PREVIEW</span>
-      ${mesh && mesh.length ? '<canvas id="viewer3d" style="width:100%;height:62vh;display:block;touch-action:none"></canvas><div class="muted small" style="text-align:center;margin-top:8px">Drag to rotate · pinch to zoom · tap outside to close</div>'
-        : '<p class="sub">No mesh in this file to rotate.</p>'}
+      <canvas id="stlCanvas" style="width:100%;height:62vh;display:block;touch-action:none;margin-top:10px"></canvas>
+      <div class="muted small" style="text-align:center;margin-top:8px">Drag to rotate \u00b7 pinch to zoom \u00b7 tap outside to close</div>
     </div>`;
     document.body.appendChild(modal);
     modal.onclick = e => { if (e.target === modal) modal.remove(); };
-    if (!mesh || !mesh.length) return;
-    const cv = modal.querySelector('#viewer3d');
-    const ctx = cv.getContext('2d');
-    // center + scale
-    let mn = [1e9,1e9,1e9], mx = [-1e9,-1e9,-1e9];
-    for (const v of mesh) for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], v[i]); mx[i] = Math.max(mx[i], v[i]); }
-    const c = mn.map((v, i) => (v + mx[i]) / 2);
-    const span = Math.max(mx[0]-mn[0], mx[1]-mn[1], mx[2]-mn[2]) || 1;
-    let ax = -0.9, ay = 0.7, zoom = 1;
-    function draw() {
-      const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
-      if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      const scale = Math.min(w, h) * 0.92 * zoom / span;
-      const ca = Math.cos(ax), sa = Math.sin(ax), cb = Math.cos(ay), sb = Math.sin(ay);
-      const faces = [];
-      for (let i = 0; i + 2 < mesh.length; i += 3) {
-        const pts = [];
-        let zsum = 0;
-        for (let k = 0; k < 3; k++) {
-          const v = mesh[i + k];
-          let x = v[0] - c[0], y = v[1] - c[1], z = v[2] - c[2];
-          let x1 = x * cb - y * sb, y1 = x * sb + y * cb;
-          let y2 = y1 * ca - z * sa, z2 = y1 * sa + z * ca;
-          pts.push([w / 2 + x1 * scale, h / 2 - z2 * scale]);
-          zsum += y2;
-        }
-        // normal for shading (screen-space cross product sign + depth)
-        const ux = pts[1][0]-pts[0][0], uy = pts[1][1]-pts[0][1];
-        const vx = pts[2][0]-pts[0][0], vy = pts[2][1]-pts[0][1];
-        faces.push({ pts, depth: zsum / 3, shade: Math.abs(ux * vy - uy * vx) });
-      }
-      faces.sort((a, b) => a.depth - b.depth);
-      const maxShade = Math.max(...faces.map(f => f.shade), 1);
-      for (const f of faces) {
-        const t = 0.35 + 0.65 * Math.min(1, f.shade / (maxShade * 0.25));
-        ctx.fillStyle = `rgb(${Math.round(20*t)},${Math.round(184*t)},${Math.round(166*t)})`;
-        ctx.beginPath();
-        ctx.moveTo(f.pts[0][0], f.pts[0][1]);
-        ctx.lineTo(f.pts[1][0], f.pts[1][1]);
-        ctx.lineTo(f.pts[2][0], f.pts[2][1]);
-        ctx.closePath(); ctx.fill();
-      }
-    }
+    const cv = modal.querySelector('#stlCanvas');
+    let ax = 0.9, ay = 0.7, zoom = 1;
+    const draw = () => renderSTL(cv, mesh, ax, ay, zoom);
     draw();
     const pointers = new Map();
     let lastPinch = 0;
@@ -316,6 +355,49 @@
     cv.addEventListener('pointerup', end);
     cv.addEventListener('pointercancel', end);
     cv.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(0.3, Math.min(5, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); draw(); }, { passive: false });
+  }
+
+  // Tap preview -> big colored model popup. Drag to move, pinch to zoom,
+  // tap outside to close.
+  function open3DViewer() {
+    const plates = flow && flow.parsed && flow.parsed.plates;
+    if (!plates || !plates.length) return;
+    const idx = Math.min(flow.plateIdx || 0, plates.length - 1);
+    const modal = document.createElement('div');
+    modal.style.cssText = 'position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:14px;overflow:hidden';
+    modal.innerHTML = `<div class="card" style="width:100%;max-width:640px;margin:0;background:#141a20">
+      <span class="tag">PREVIEW</span>
+      <div id="viewerWrap" style="overflow:hidden;border-radius:12px;margin-top:10px;touch-action:none">
+        <img id="viewerImg" src="${plates[idx].img}" draggable="false" style="width:100%;display:block;transform-origin:center">
+      </div>
+      <div class="muted small" style="text-align:center;margin-top:8px">Drag to move \u00b7 pinch to zoom \u00b7 tap outside to close</div>
+    </div>`;
+    document.body.appendChild(modal);
+    modal.onclick = e => { if (e.target === modal) modal.remove(); };
+    const wrap = modal.querySelector('#viewerWrap');
+    const img = modal.querySelector('#viewerImg');
+    let tx = 0, ty = 0, zoom = 1;
+    const apply = () => { img.style.transform = `translate(${tx}px,${ty}px) scale(${zoom})`; };
+    const pointers = new Map();
+    let lastPinch = 0;
+    wrap.addEventListener('pointerdown', e => { pointers.set(e.pointerId, [e.clientX, e.clientY]); wrap.setPointerCapture(e.pointerId); });
+    wrap.addEventListener('pointermove', e => {
+      if (!pointers.has(e.pointerId)) return;
+      const prev = pointers.get(e.pointerId);
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pointers.size === 1) { tx += e.clientX - prev[0]; ty += e.clientY - prev[1]; }
+      else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const d = Math.hypot(a[0]-b[0], a[1]-b[1]);
+        if (lastPinch) zoom = Math.max(1, Math.min(5, zoom * d / lastPinch));
+        lastPinch = d;
+      }
+      apply();
+    });
+    const end = e => { pointers.delete(e.pointerId); lastPinch = 0; };
+    wrap.addEventListener('pointerup', end);
+    wrap.addEventListener('pointercancel', end);
+    wrap.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(1, Math.min(5, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); apply(); }, { passive: false });
   }
 
   function renderMismatch() {
