@@ -61,8 +61,9 @@
         if (s) slots.push(s);
       });
     });
-    if (print.vt_tray) {
-      const s = traySlot(print.vt_tray, 'Ext', true);
+    const vtList = Array.isArray(print.vt_tray) ? print.vt_tray : (print.vt_tray ? [print.vt_tray] : []);
+    for (const vt of vtList) {
+      const s = traySlot(vt, 'Ext', true);
       if (s) slots.push(s);
     }
     return slots;
