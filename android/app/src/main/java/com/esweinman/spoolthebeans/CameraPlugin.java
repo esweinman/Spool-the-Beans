@@ -83,6 +83,12 @@ public class CameraPlugin extends Plugin {
             player.setMediaSource(source);
             player.addListener(new Player.Listener() {
                 @Override
+                public void onPlaybackStateChanged(int state) {
+                    JSObject d = new JSObject();
+                    d.put("message", "Player state " + state);
+                    notifyListeners("cameraError", d);
+                }
+                @Override
                 public void onPlayerError(PlaybackException error) {
                     JSObject data = new JSObject();
                     StringBuilder sb = new StringBuilder(String.valueOf(error.getMessage()));
