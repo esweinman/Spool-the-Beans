@@ -132,7 +132,7 @@
             if (cell && ((a[0]===b[0]&&a[1]===b[1]&&a[2]===b[2]) || (b[0]===c[0]&&b[1]===c[1]&&b[2]===c[2]) || (a[0]===c[0]&&a[1]===c[1]&&a[2]===c[2]))) continue;
             for (const v of [a, b, c]) tris.push(applyT(applyT(v, comp.t), item.t));
             const pc = tm[4] || '';
-            colors.push(pc === '8' || (pc.length > 1 && /[8A]/.test(pc)) ? 1 : 0);
+            colors.push(pc.startsWith('0C') ? 2 : pc.startsWith('1C') ? 3 : pc.startsWith('8') ? 1 : 0);
             if (colors.length >= MAX_TRIS) break;
           }
         }
