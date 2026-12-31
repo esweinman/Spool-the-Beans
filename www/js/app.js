@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.7.4';
+  const APP_VERSION_FALLBACK = '1.7.5';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.7.5', date: '2026-12-31', notes: ['Choose filament recommends your calibrated preset filament first for that material (e.g. Polymaker PETG over other PETG).'] },
     { version: '1.7.4', date: '2026-12-31', notes: ['3D preview now shows the top of the model, not the underside.'] },
     { version: '1.7.3', date: '2026-12-31', notes: ['Reset button in the walkthrough clears the upload so you can pick again.'] },
     { version: '1.7.2', date: '2026-12-31', notes: ['Select multiple STLs: switch plates in the preview. First question asks which plate you are printing (multi-plate 3MF too).'] },
@@ -590,10 +591,26 @@
       const flexible = /(gasket|seal|tire|grip|bumper|flex)/.test(nameHay);
       let recName, recWhy;
       const byMat = m => state.filaments.find(f => f.material === m);
+      // Calibrated preset for a material beats any other filament of that material.
+      const calFor = m => {
+        const preset = state.presets.find(x => x.kind === 'filament' &&
+          /calibrated/i.test(x.name) && x.name.toUpperCase().includes(m));
+        if (!preset) return null;
+        const base = preset.name.replace(/\s*@.*$/, '').replace(/\s*-\s*calibrated.*$/i, '').trim();
+        const fil = state.filaments.find(f => f.name.toLowerCase() === base.toLowerCase())
+          || state.filaments.find(f => f.material === m &&
+             base.toLowerCase().startsWith(f.name.split(' ')[0].toLowerCase()));
+        return fil ? { name: fil.name, preset: preset.name } : null;
+      };
       if (flexible && byMat('TPU')) { recName = byMat('TPU').name; recWhy = 'Flexible part — TPU'; }
-      else if (functional && byMat('PETG')) { recName = byMat('PETG').name; recWhy = 'Functional part — PETG for strength/heat'; }
+      else if (functional && byMat('PETG')) {
+        const c = calFor('PETG');
+        recName = c ? c.name : byMat('PETG').name;
+        recWhy = c ? 'Functional part — your calibrated PETG: ' + c.preset : 'Functional part — PETG for strength/heat';
+      }
       else if (decorative && byMat('PLA')) {
-        recName = (cal && cal.filament) || byMat('PLA').name;
+        const c = calFor('PLA');
+        recName = (c && c.name) || (cal && cal.filament) || byMat('PLA').name;
         recWhy = 'Decorative part — PLA for detail/finish';
       } else {
         recName = (cal && cal.filament) || (sameMat[0] && sameMat[0].name) || state.filaments[0].name;
