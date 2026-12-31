@@ -131,7 +131,7 @@ public class CameraPlugin extends Plugin {
                 while (relayRun) {
                     try {
                         Socket client = relayServer.accept();
-                        new Thread(() -> handleRelay(client, host, port)).start();
+                        new Thread(() -> handleRelay(client, host, port, localPort)).start();
                     } catch (IOException e) { break; }
                 }
             }).start();
@@ -141,7 +141,7 @@ public class CameraPlugin extends Plugin {
         }
     }
 
-    private void handleRelay(Socket client, String host, int port) {
+    private void handleRelay(Socket client, String host, int port, int localPort) {
         try {
             SocketFactory f = trustAllFactory();
             Socket server = f.createSocket(host, port);
@@ -149,11 +149,17 @@ public class CameraPlugin extends Plugin {
             OutputStream cout = client.getOutputStream();
             InputStream sin = new BufferedInputStream(server.getInputStream());
             OutputStream sout = server.getOutputStream();
-            // client -> server raw
+            // client -> server, rewriting local URI to printer URI in request line
+            final InputStream cinB = new BufferedInputStream(cin);
             new Thread(() -> {
                 try {
-                    byte[] buf = new byte[8192]; int n;
-                    while ((n = cin.read(buf)) > 0) { sout.write(buf, 0, n); sout.flush(); }
+                    while (true) {
+                        String req = readHeaders(cinB);
+                        if (req == null) break;
+                        req = req.replace("rtsp://127.0.0.1:" + localPort,
+                                          "rtsps://" + host + ":" + port);
+                        sout.write(req.getBytes("UTF-8")); sout.flush();
+                    }
                 } catch (IOException ignored) {}
             }).start();
             // server -> client, fixing SDP i= line
