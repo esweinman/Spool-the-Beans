@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.3';
+  const APP_VERSION_FALLBACK = '1.9.4';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -826,13 +826,25 @@
     const changes = [], already = [];
     const add = (tab, setting, from, to) => {
       const normEq = v => String(v).toLowerCase().trim()
-        .replace(/^no ironing$/, 'none').replace(/\s*(mm\/s|mm|%)$/, '');
+        .replace(/^no ironing$/, 'no').replace(/^none$/, 'no').replace(/\s*(mm\/s|mm|%)$/, '');
       if (from != null && normEq(from) === normEq(to)) {
         already.push(`${setting}: ${to}`);
-        if (a.speed && a.speed !== 'standard')
-          changes.push({ tab, setting, from: 'already in file', to: String(to) });
+        const std = { 'Layer height': '0.20', 'Ironing': 'top surfaces',
+          'Sparse infill density': '12%', 'Sparse infill pattern': 'gyroid',
+          'Top shell layers': '5', 'Bottom shell layers': '5',
+          'Outer wall speed': '50', 'Initial layer speed': '50' }[setting];
+        if (a.speed === 'fast' && std && normEq(std) !== normEq(to))
+          changes.push({ tab, setting, from: 'standard', to: String(to) });
       }
-      else changes.push({ tab, setting, from: from == null ? '' : String(from), to: String(to) });
+      else {
+        const std2 = { 'Layer height': '0.20', 'Ironing': 'top surfaces',
+          'Sparse infill density': '12%', 'Sparse infill pattern': 'gyroid',
+          'Top shell layers': '5', 'Bottom shell layers': '5',
+          'Outer wall speed': '50', 'Initial layer speed': '50' }[setting];
+        if (a.speed === 'fast' && std2 && normEq(std2) !== normEq(to))
+          changes.push({ tab, setting, from: 'standard', to: String(to) });
+        else changes.push({ tab, setting, from: from == null ? '' : String(from), to: String(to) });
+      }
     };
     const get = k => (s && s[k] != null ? (Array.isArray(s[k]) ? s[k][0] : s[k]) : null);
 
@@ -867,14 +879,13 @@
           const norm = v => String(v == null ? '' : v).toLowerCase().replace(/\s*(mm\/s|mm|%)\s*$/, '').trim();
           if (cur != null && norm(cur) === norm(c.to)) {
             already.push(`${c.setting}: ${c.to}`);
-            changes.push({ ...c, from: 'already in file' });
           }
           else changes.push({ ...c, from: cur != null ? String(cur) : c.from });
         }
       }
       else {
         add('Quality', 'Layer height', get('layer_height'), '0.28');
-        add('Quality', 'Ironing', get('ironing_type'), 'none');
+        add('Quality', 'Ironing', get('ironing_type'), 'no');
         add('Strength', 'Sparse infill density', get('sparse_infill_density'), '8%');
         add('Strength', 'Sparse infill pattern', get('sparse_infill_pattern'), 'grid');
         add('Strength', 'Top shell layers', get('top_shell_layers'), '3');

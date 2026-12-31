@@ -83,7 +83,10 @@ public class CameraPlugin extends Plugin {
                 @Override
                 public void onPlayerError(PlaybackException error) {
                     JSObject data = new JSObject();
-                    data.put("message", String.valueOf(error.getMessage()));
+                    StringBuilder sb = new StringBuilder(String.valueOf(error.getMessage()));
+                    Throwable c = error.getCause();
+                    while (c != null) { sb.append(" | ").append(c); c = c.getCause(); }
+                    data.put("message", sb.toString());
                     notifyListeners("cameraError", data);
                 }
             });
