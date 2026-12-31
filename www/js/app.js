@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.3.4';
+  const APP_VERSION_FALLBACK = '1.4.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.4.0', date: '2026-12-30', notes: ['Changelog is now a card in Settings — tap to open the 3 most recent changes. The app checks for updates in the background every 6 hours and puts a badge/notification on its icon when a new version is ready.'] },
     { version: '1.3.4', date: '2026-12-30', notes: ['Update popup cleaned up: solid card, just the version and Update now, then Android\'s own install prompt.'] },
     { version: '1.3.3', date: '2026-12-30', notes: ['Wrong-printer 3MFs now convert automatically on upload — no Convert button. The card says it converted the file for your printer.'] },
     { version: '1.3.2', date: '2026-12-30', notes: ['When geometry says supports are needed, "No supports" is no longer offered — choose Tree standard (more stability), Tree slim (easier to break away), or Normal.'] },
@@ -932,9 +933,13 @@
         <button class="btn" id="checkUpdate">Check for update</button>
         <div id="updateResult"></div>
       </div>
-      <h2>Changelog</h2>
-      ${CHANGELOG.map(c => `<div class="card"><b>${esc(c.version)}</b> <span class="muted small">${esc(c.date)}</span>
-        ${c.notes.map(n => `<div class="small" style="margin-top:6px">${esc(n)}</div>`).join('')}</div>`).join('')}
+      <div class="card listitem" id="changelogCard">
+        <div class="row"><span class="k">Changelog</span><span class="v">${esc(CHANGELOG[0].version)} <span class="muted" id="changelogChevron">▸</span></span></div>
+        <div id="changelogBody" style="display:none">
+          ${CHANGELOG.slice(0, 3).map(c => `<div style="margin-top:12px"><b>${esc(c.version)}</b> <span class="muted small">${esc(c.date)}</span>
+            ${c.notes.map(n => `<div class="small" style="margin-top:6px">${esc(n)}</div>`).join('')}</div>`).join('')}
+        </div>
+      </div>
     `);
     const saveBtn = document.getElementById('saveSettings');
     if (saveBtn) saveBtn.onclick = () => {
@@ -957,6 +962,12 @@
         : `<div class="card bad"><span class="tag bad">FAILED</span><div class="small" style="margin-top:7px">${esc(res.reason)}</div></div>`;
     };
     document.getElementById('checkUpdate').onclick = () => checkForUpdate(true);
+    document.getElementById('changelogCard').onclick = () => {
+      const body = document.getElementById('changelogBody');
+      const open = body.style.display === 'none';
+      body.style.display = open ? 'block' : 'none';
+      document.getElementById('changelogChevron').textContent = open ? '▾' : '▸';
+    };
   }
 
   // ---------- Update check ----------
@@ -1009,11 +1020,16 @@
       const rel = await res.json();
       const latest = (rel.tag_name || '').replace(/^v/, '');
       const apk = (rel.assets || []).find(a => /\.apk$/i.test(a.name));
+      const upd = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AppUpdate;
       if (latest && isNewer(latest, appVersion) && apk) {
+        if (upd && upd.notifyUpdate) upd.notifyUpdate({ version: latest });
         showUpdatePopup(latest, apk.browser_download_url);
-      } else if (manual) {
-        const slot = document.getElementById('updateResult');
-        if (slot) slot.innerHTML = `<div class="card muted">You're on the latest version (${esc(appVersion)}).</div>`;
+      } else {
+        if (upd && upd.clearUpdateNotification) upd.clearUpdateNotification();
+        if (manual) {
+          const slot = document.getElementById('updateResult');
+          if (slot) slot.innerHTML = `<div class="card muted">You're on the latest version (${esc(appVersion)}).</div>`;
+        }
       }
     } catch (e) {
       if (manual) {

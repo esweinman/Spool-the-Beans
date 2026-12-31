@@ -29,6 +29,18 @@ import java.net.URL;
 public class UpdatePlugin extends Plugin {
 
     @PluginMethod
+    public void notifyUpdate(PluginCall call) {
+        UpdateNotifier.show(getContext(), call.getString("version", ""));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void clearUpdateNotification(PluginCall call) {
+        UpdateNotifier.clear(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
     public void downloadAndInstall(PluginCall call) {
         String url = call.getString("url", "");
         if (url.isEmpty()) {
