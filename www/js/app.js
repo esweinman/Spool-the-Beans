@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.18';
+  const APP_VERSION_FALLBACK = '1.9.19';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1104,13 +1104,6 @@
       <button class="btn" id="camRetry">Reconnect camera</button>
     `);
     const start = () => {
-      if (st.go2rtcIp) {
-        const box = document.getElementById('camBox');
-        box.innerHTML = `<img src="http://${st.go2rtcIp.trim()}:1984/api/stream.mjpeg?src=printer" style="width:100%;height:100%;object-fit:contain;border-radius:14px">`;
-        const el = document.getElementById('camStatus');
-        if (el) el.innerHTML = '<b>Live via go2rtc relay.</b>';
-        return;
-      }
       const cam = cameraPlugin();
       const box = document.getElementById('camBox');
       if (!cam) { box.textContent = 'Camera needs the installed app.'; return; }
@@ -1124,7 +1117,7 @@
       });
       const r = box.getBoundingClientRect();
       cam.start({
-        url: st.go2rtcIp ? `rtsp://${st.go2rtcIp.trim()}:8554/printer` : `rtsps://bblp:${st.printerAccessCode.trim()}@${st.printerIp.trim()}:322/streaming/live/1`,
+        url: st.go2rtcIp ? `http://${st.go2rtcIp.trim()}:1984/api/stream.m3u8?src=printer` : `rtsps://bblp:${st.printerAccessCode.trim()}@${st.printerIp.trim()}:322/streaming/live/1`,
         x: Math.round(r.left), y: Math.round(r.top),
         width: Math.round(r.width), height: Math.round(r.height)
       }).catch(e => { box.textContent = 'Camera failed: ' + e.message; });

@@ -8,6 +8,9 @@ import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.rtsp.RtspMediaSource;
+import androidx.media3.exoplayer.hls.HlsMediaSource;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.ui.PlayerView;
 
 import com.getcapacitor.JSObject;
@@ -82,7 +85,9 @@ public class CameraPlugin extends Plugin {
                     .setForceUseRtpTcp(true)
                     .setTimeoutMs(30000);
             if (tls) factory.setSocketFactory(trustAllFactory());
-            RtspMediaSource source = factory.createMediaSource(MediaItem.fromUri(playUrl));
+            MediaSource source = playUrl.contains(".m3u8")
+                ? new HlsMediaSource.Factory(new DefaultHttpDataSource.Factory()).createMediaSource(MediaItem.fromUri(playUrl))
+                : factory.createMediaSource(MediaItem.fromUri(playUrl));
             player.setMediaSource(source);
             player.addListener(new Player.Listener() {
                 @Override
