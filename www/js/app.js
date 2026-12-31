@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.29';
+  const APP_VERSION_FALLBACK = '1.9.30';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1152,15 +1152,6 @@
       }).catch(e => { box.textContent = 'Camera failed: ' + e.message; });
     };
     document.getElementById('camRetry').onclick = () => { stopCamera(); setTimeout(start, 300); };
-    const reposition = () => {
-      if (screen !== 'live') return;
-      const cam = cameraPlugin(); const box = document.getElementById('camBox');
-      if (cam && box && cam.move) { const r = box.getBoundingClientRect();
-        cam.move({ x: Math.round(r.left), y: Math.round(r.top),
-          width: Math.round(r.width), height: Math.round(r.height) }).catch(() => {}); }
-    };
-    if (!window._camScrollBound) { window._camScrollBound = true; window.addEventListener('scroll', () => window._camReposition && window._camReposition(), true); }
-    window._camReposition = reposition;
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && screen === 'live') { stopCamera(); setTimeout(start, 300); }
     });

@@ -115,24 +115,6 @@ public class CameraPlugin extends Plugin {
     }
 
     @PluginMethod
-    public void move(PluginCall call) {
-        getActivity().runOnUiThread(() -> {
-            try {
-            if (playerView != null && playerView.getLayoutParams() instanceof FrameLayout.LayoutParams) {
-                float d = getActivity().getResources().getDisplayMetrics().density;
-                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) playerView.getLayoutParams();
-                lp.leftMargin = Math.round(call.getInt("x", 0) * d);
-                lp.topMargin = Math.round(call.getInt("y", 0) * d);
-                lp.width = Math.round(call.getInt("width", 0) * d);
-                lp.height = Math.round(call.getInt("height", 0) * d);
-                playerView.setLayoutParams(lp);
-            }
-            } catch (Exception ignored) {}
-            call.resolve();
-        });
-    }
-
-    @PluginMethod
     public void stop(PluginCall call) {
         getActivity().runOnUiThread(() -> { stopInternal(); call.resolve(); });
     }
