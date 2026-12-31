@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.6.8';
+  const APP_VERSION_FALLBACK = '1.6.9';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.6.9', date: '2026-12-31', notes: ['Export presets (.json): choose any presets, filament or process.'] },
     { version: '1.6.8', date: '2026-12-31', notes: ['Settings: Filament types owned button (between Printer and Filament presets) with color preview swatches; list moved from Presets. Tap a filament to set its color.'] },
     { version: '1.6.7', date: '2026-12-31', notes: ['3MF preview popup now rotates the actual plate mesh in its filament colors.'] },
     { version: '1.6.6', date: '2026-12-31', notes: ['3MF preview popup: colored model, drag to move, pinch to zoom.', 'STL preview: correct WebGL render, tap for drag-to-rotate popup.'] },
@@ -1062,7 +1063,7 @@
       </div>
       <button class="btn primary" id="addPreset">Add preset</button>
       <button class="btn" id="importPreset">Import preset file (.json)</button>
-      <button class="btn" id="exportProcess">Export process presets</button>
+      <button class="btn" id="exportProcess">Export presets (.json)</button>
       <div id="exportArea"></div>
     `);
     $app.querySelectorAll('[data-preset]').forEach(c => c.onclick = () => { editingPresetId = c.dataset.preset; screen = 'presetEdit'; render(); });
@@ -1075,9 +1076,9 @@
     document.getElementById('importPreset').onclick = () => document.getElementById('presetInput').click();
     document.getElementById('exportProcess').onclick = () => {
       const area = document.getElementById('exportArea');
-      if (!processPresets.length) { area.innerHTML = '<div class="card muted small">No process presets to export.</div>'; return; }
+      if (!state.presets.length) { area.innerHTML = '<div class="card muted small">No presets to export.</div>'; return; }
       area.innerHTML = `<div class="card"><b>Choose presets to export</b>
-        ${processPresets.map(p => `<label class="row" style="cursor:pointer"><span>${esc(p.name)}</span>
+        ${state.presets.map(p => `<label class="row" style="cursor:pointer"><span>${esc(p.name)} <span class="muted small">(${esc(p.kind)})</span></span>
           <input type="checkbox" data-export="${p.id}" checked style="width:22px;height:22px"></label>`).join('')}
         <button class="btn primary" id="doExport" style="margin-top:12px">Export selected (.json each)</button></div>`;
       document.getElementById('doExport').onclick = () => {
@@ -1098,9 +1099,15 @@
         ids.forEach((id, i) => {
           const p = state.presets.find(x => x.id === id);
           if (!p) return;
-          const out = { type: 'process', name: p.name, from: 'User',
-            print_settings_id: p.name, compatible_printers: [p.printer],
-            _spoolTheBeans: { filament: p.filament, status: p.status, date: p.date, notes: p.notes, changes: p.changes } };
+          const out = p.kind === 'process'
+            ? { type: 'process', name: p.name, from: 'User', print_settings_id: p.name,
+                compatible_printers: [p.printer],
+                _spoolTheBeans: { filament: p.filament, status: p.status, date: p.date, notes: p.notes, changes: p.changes } }
+            : { type: 'filament', name: p.name, from: 'User', filament_settings_id: [p.name],
+                filament_flow_ratio: p.flowRatio ? [p.flowRatio] : undefined,
+                pressure_advance: p.kFactor ? [p.kFactor] : undefined,
+                compatible_printers: [p.printer],
+                _spoolTheBeans: { filament: p.filament, status: p.status, date: p.date, notes: p.notes, changes: p.changes } };
           for (const c of p.changes || []) {
             const k = keyFor[c.setting];
             if (k) out[k] = String(c.to).replace(/\s*(mm\/s|mm)\s*$/, '');
@@ -1193,6 +1200,26 @@
     } catch (e) { toast('Could not import preset: ' + e.message); }
   }
 
+  function colorFromName(name) {
+    const n = String(name || '').toLowerCase();
+    const map = [
+      ['vivid yellow', '#f5c518'], ['yellow', '#f5c518'], ['gold', '#d4af37'],
+      ['sunny orange', '#f98c36'], ['orange', '#f98c36'], ['brick red', '#a83a32'],
+      ['red', '#d63a2f'], ['lavender', '#b497d6'], ['purple', '#7d4fa6'],
+      ['klein blue', '#1f4fa8'], ['midnight', '#1b2a4a'], ['blue', '#2f6fd6'],
+      ['olive', '#6b7c3a'], ['forest green', '#2e6b3e'], ['green', '#3a9e4f'],
+      ['ashen concrete', '#9aa0a6'], ['shadow storm', '#3c4148'], ['grey', '#8a929c'],
+      ['gray', '#8a929c'], ['bone white', '#e8e0d0'], ['white', '#f2f2f2'],
+      ['black', '#161616'], ['skin tone', '#d9a37e'], ['cherry wood', '#7a3b2e'],
+      ['maple', '#c8a165'], ['teak', '#a97c50'], ['oak', '#b08954'],
+      ['rosewood', '#6e3b2a'], ['birch', '#d8c49a'], ['wood', '#8a5a33'],
+      ['brown', '#8a5a33'], ['silver', '#c0c8d0'], ['clear', '#b8c4ce'],
+      ['pink', '#e88bb0'], ['teal', '#14b8a6']
+    ];
+    for (const [k, v] of map) if (n.includes(k)) return v;
+    return null;
+  }
+
   function renderFilamentEdit() {
     const f = state.filaments.find(x => x.id === editingFilamentId);
     if (!f) { screen = 'filamentTypes'; return render(); }
@@ -1200,15 +1227,24 @@
       <h2>Filament type</h2>
       <label class="f">Name</label><input type="text" id="fName" value="${esc(f.name)}">
       <label class="f">Material</label><input type="text" id="fMaterial" value="${esc(f.material)}">
+      <label class="f">Color name</label><input type="text" id="fColorName" value="${esc(f.colorName || '')}">
       <label class="f">Color</label><input type="color" id="fColor" value="${esc(f.color || '#3a4652')}" style="width:100%;height:52px;background:none;border:1px solid var(--border);border-radius:14px;padding:6px">
       <button class="btn primary" id="saveFilament">Save</button>
       <button class="btn" id="deleteFilament">Delete</button>
       <button class="btn" id="backPresets">Back</button>
     `);
+    const autoColor = () => {
+      const c = colorFromName(document.getElementById('fColorName').value)
+        || colorFromName(document.getElementById('fName').value);
+      if (c) document.getElementById('fColor').value = c;
+    };
+    document.getElementById('fColorName').addEventListener('input', autoColor);
+    document.getElementById('fName').addEventListener('input', autoColor);
     document.getElementById('saveFilament').onclick = () => {
       f.name = document.getElementById('fName').value.trim();
       f.material = document.getElementById('fMaterial').value.trim();
       f.color = document.getElementById('fColor').value;
+      f.colorName = document.getElementById('fColorName').value.trim();
       save(); screen = 'filamentTypes'; render();
     };
     document.getElementById('deleteFilament').onclick = () => {
@@ -1377,7 +1413,23 @@
   }
 
 
+  const FILAMENT_DEFAULT_COLORS = {
+    'SUNLU PLA+ 2.0': ['#f5c518', 'Vivid Yellow'], 'SUNLU PLA+': ['#8a929c', 'Grey'],
+    'Amolen Silk PLA': ['#3a7bd5', 'Blue / Green'], 'SUNLU Marble PLA': ['#9aa0a6', 'Ashen Concrete'],
+    'SUNLU Wood PLA': ['#8a5a33', 'Wood'], 'ELEGOO Wood PLA': ['#a97c50', 'Teak'],
+    'Polymaker PETG': ['#161616', 'Black'], 'Inland PETG': ['#3a4652', 'Grey'],
+    'Kexcelled PETG': ['#5b6b7a', 'Grey'], 'Creality Hyper PLA-CF': ['#161616', 'Black'],
+    'HIRIWESYPA Matte PLA': ['#d9a37e', 'Skin Tone'], 'Generic PLA': ['#e8eef2', 'White'],
+    'Generic PETG': ['#b8c4ce', 'Clear']
+  };
   function renderFilamentTypes() {
+    let changed = false;
+    for (const f of state.filaments) {
+      const d = FILAMENT_DEFAULT_COLORS[f.name];
+      if (d && !f.color) { f.color = d[0]; changed = true; }
+      if (d && !f.colorName) { f.colorName = d[1]; changed = true; }
+    }
+    if (changed) save();
     shell(`
       <h2>Filament types owned</h2>
       <div class="card">
@@ -1385,7 +1437,7 @@
         <div class="listitem" data-filament="${f.id}" style="padding:12px 0;border-top:1px solid var(--border);display:flex;align-items:center;gap:14px">
           <span style="width:18px;height:18px;border-radius:5px;flex:none;background:${esc(f.color || '#3a4652')};border:1px solid rgba(255,255,255,.25)"></span>
           <span style="flex:1;font-weight:700">${esc(f.name)}</span>
-          <span class="muted small">${esc(f.material)}</span>
+          <span class="muted small">${esc(f.colorName || f.material)}</span>
         </div>`).join('')}
       </div>
       <button class="btn primary" id="addFilament">Add filament type</button>
@@ -1413,6 +1465,7 @@
         </div>`).join('') : '<div class="muted small">None yet.</div>'}
       </div>
       <button class="btn primary" id="addFilamentPreset">Add preset</button>
+      <button class="btn" id="importPreset2">Import preset file (.json)</button>
       <button class="btn" id="backSettings">Back</button>
     `);
     $app.querySelectorAll('[data-preset]').forEach(c => c.onclick = () => { editingPresetId = c.dataset.preset; presetReturn = 'filamentPresets'; screen = 'presetEdit'; render(); });
@@ -1422,6 +1475,7 @@
       state.presets.unshift(p); save();
       editingPresetId = p.id; presetReturn = 'filamentPresets'; screen = 'presetEdit'; render();
     };
+    document.getElementById('importPreset2').onclick = () => document.getElementById('presetInput').click();
     document.getElementById('backSettings').onclick = () => { screen = 'settings'; render(); };
   }
 
