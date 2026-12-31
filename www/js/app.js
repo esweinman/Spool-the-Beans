@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.18.0';
+  const APP_VERSION_FALLBACK = '1.19.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1174,7 +1174,7 @@
       });
       pf.forEach((f, j) => { if (flow.slotMap[j]) flow.projectFilaments[j].colour = f.colour; });
       flow.warnings = STBPrinter.mappingWarnings(pf, flow.slots || []);
-      ov.remove(); render();
+      const y = window.scrollY; ov.remove(); render(); requestAnimationFrame(() => window.scrollTo(0, y));
     });
     document.body.appendChild(ov);
   }
@@ -1228,7 +1228,15 @@
       try { await navigator.clipboard.writeText(settingsText(flow)); toast('Settings copied'); }
       catch (e) { toast('Copy failed on this device'); }
     };
-    document.getElementById('saveBtn').onclick = () => {
+    document.getElementById('saveBtn').onclick = async () => {
+      // Save updated 3MF with changes baked in
+      try {
+        const KEY = { 'Layer height':'layer_height','Ironing':'ironing_type','Sparse infill density':'sparse_infill_density','Sparse infill pattern':'sparse_infill_pattern','Top shell layers':'top_shell_layers','Bottom shell layers':'bottom_shell_layers','Outer wall speed':'outer_wall_speed','Initial layer speed':'initial_layer_speed','Enable support':'enable_support','Support type':'support_type','Brim type':'brim_type' };
+        const ov = {};
+        for (const c of flow.changes) if (KEY[c.setting]) ov[KEY[c.setting]] = c.setting === 'Ironing' ? (c.to === 'no' ? 'no ironing' : c.to) : String(c.to);
+        const conv = await STBParse.convert3MF(flow.parsed, printer(), ov);
+        if (conv.ok) await downloadBlob(conv.blob, flow.parsed.fileName.replace(/\.3mf$/i, '') + '-updated.3mf');
+      } catch (e) {}
       if (flow.savedId) return;
       const m = matchState();
       if (m.preset) { toast('Already a preset: ' + m.name); return; }

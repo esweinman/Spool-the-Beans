@@ -216,7 +216,7 @@
 
   // Rewrite a 3MF's project settings to Evan's saved printer. Designer process
   // and filament settings are preserved; the file must be re-sliced in Bambu Studio.
-  async function convert3MF(parsed, printer) {
+  async function convert3MF(parsed, printer, overrides) {
     if (!parsed.settings) return { ok: false, reason: 'This 3MF has no project settings to convert.' };
     const geo = parsed.geo;
     if (geo && (geo.size[0] > printer.buildVolume.x || geo.size[1] > printer.buildVolume.y || geo.size[2] > printer.buildVolume.z))
@@ -228,6 +228,7 @@
     s.nozzle_diameter = [String(printer.nozzle)];
     s.printable_area = ['0x0', `${printer.buildVolume.x}x0`, `${printer.buildVolume.x}x${printer.buildVolume.y}`, `0x${printer.buildVolume.y}`];
     s.printable_height = String(printer.buildVolume.z);
+    if (overrides) for (const k in overrides) s[k] = overrides[k];
     const enc = new TextEncoder();
     const files = [];
     for (const name of parsed.zip.names) {
