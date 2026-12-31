@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.58';
+  const APP_VERSION_FALLBACK = '1.9.60';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -573,12 +573,18 @@
         { v: 'none', label: 'No brim' }] });
     }
     const lh = p && p.settings && parseFloat(p.settings.layer_height);
-    const speedRec = (lh && lh <= 0.12) || (maxDim && maxDim < 50) ? 'fine'
+    // Detail density: triangles per mm of model size. Sculpted/detailed
+    // models pack far more triangles than functional parts.
+    const triCount = p && p.plateMeshes && p.plateMeshes[0] ? p.plateMeshes[0].mesh.length / 3
+      : (p && p.mesh ? p.mesh.length / 3 : 0);
+    const density = maxDim ? triCount / maxDim : 0;
+    const detailed = density > 800;
+    const speedRec = detailed || (lh && lh <= 0.12) || (maxDim && maxDim < 50) ? 'fine'
       : (lh && lh >= 0.28) || maxDim > 150 ? 'fast' : 'standard';
-    qs.push({ id: 'speed', q: 'Speed or finish?', type: 'choice', options: [
+    qs.push({ id: 'speed', q: 'Speed?', type: 'choice', options: [
       { v: 'standard', label: 'Standard', rec: speedRec === 'standard' },
       { v: 'fast', label: 'Fast — functional part', rec: speedRec === 'fast' },
-      { v: 'fine', label: 'Fine finish', rec: speedRec === 'fine' }] });
+      { v: 'fine', label: 'Slow — fine detail', sub: detailed ? 'Detailed model — ' + Math.round(triCount / 1000) + 'k triangles' : '', rec: speedRec === 'fine' }] });
     qs.push({ id: 'filamentChoice', q: 'Choose filament', type: 'filamentChoice' });
     return qs;
   }
