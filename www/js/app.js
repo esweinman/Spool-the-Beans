@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.5.9';
+  const APP_VERSION_FALLBACK = '1.6.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.6.0', date: '2026-12-30', notes: ['Slot check adapts to your filament choice and what the AMS shows: each project filament maps to a loaded spool of the chosen material, so a 2-colour file with 2 PETG loaded no longer warns about the file\'s original PLA.'] },
     { version: '1.5.9', date: '2026-12-30', notes: ['Results end with a preset comparison against presets saved in the app. No match suggests a name: Brand-Filament-Nozzle-Speed-SupportType (e.g. Polymaker-PETG-0.4-Fast-TreeStandard, with -Brim appended when a brim is used), prefilled in Save as new preset.'] },
     { version: '1.5.8', date: '2026-12-30', notes: ['Normal (pillar) supports are no longer suggested — supports question offers Tree standard and Tree slim only.'] },
     { version: '1.5.7', date: '2026-12-30', notes: ['Removed the test notification button from Settings.'] },
@@ -421,12 +422,33 @@
       const chosenMat = flow.answers.filamentChoice
         ? ((state.filaments.find(f => f.name === flow.answers.filamentChoice) || {}).material || '')
         : '';
-      const pf = flow.projectFilaments.map((f, i) => ({
-        ...f,
-        // Your chosen filament replaces the file's primary material for slot matching.
-        type: i === 0 && chosenMat ? chosenMat : f.type,
-        nozzle: caps().dual && flow.projectFilaments.length > 1 && i > 0 ? 'aux' : 'main'
-      }));
+      // Adapt to your choice + what's actually loaded: map each project
+      // filament to a distinct loaded slot of the chosen material
+      // (colour-close first, otherwise the next loaded spool of that material).
+      const usedSlots = new Set();
+      const colourDist = (a, b) => {
+        if (!a || !b) return 999;
+        const pa = [1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16));
+        const pb = [1, 3, 5].map(i => parseInt(b.slice(i, i + 2), 16));
+        if (pa.some(isNaN) || pb.some(isNaN)) return 999;
+        return Math.hypot(pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]);
+      };
+      const pf = flow.projectFilaments.map((f, i) => {
+        if (chosenMat) {
+          const candidates = res.slots.filter(sl => !sl.empty && !usedSlots.has(sl.label) &&
+            sl.type && sl.type.toUpperCase().includes(chosenMat.toUpperCase().split(' ')[0]));
+          candidates.sort((x, y) => colourDist(x.colour, f.colour) - colourDist(y.colour, f.colour));
+          const slot = candidates[0];
+          if (slot) {
+            usedSlots.add(slot.label);
+            return { ...f, type: chosenMat, colour: slot.colour,
+              nozzle: slot.external ? 'aux' : 'main' };
+          }
+          return { ...f, type: chosenMat,
+            nozzle: caps().dual && flow.projectFilaments.length > 1 && i > 0 ? 'aux' : 'main' };
+        }
+        return { ...f, nozzle: caps().dual && flow.projectFilaments.length > 1 && i > 0 ? 'aux' : 'main' };
+      });
       flow.warnings = STBPrinter.mappingWarnings(pf, res.slots);
     } else {
       flow.slotsError = res.reason;
