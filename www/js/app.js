@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.5.1';
+  const APP_VERSION_FALLBACK = '1.5.2';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.5.2', date: '2026-12-30', notes: ['Filament recommendation is now part-based: functional parts (tool/case/bracket/mount…) recommend PETG, decorative parts recommend PLA, flexible parts recommend TPU if you have it — with the reason shown.'] },
     { version: '1.5.1', date: '2026-12-30', notes: ['Choose filament second choice is now a different material (e.g. PETG when the recommendation is PLA), not another PLA.'] },
     { version: '1.5.0', date: '2026-12-30', notes: ['New Choose filament step before results: recommended filament (yellow badge), a fine second choice, or pick from the full list. Live slots no longer show -1% remaining.'] },
     { version: '1.4.8', date: '2026-12-30', notes: ['Walkthrough now says to use the serial number from the Bambu Lab X2D row. LAN code fields get an eye icon to show what you typed.'] },
@@ -320,12 +321,28 @@
       const cal = state.presets.find(x => x.kind === 'filament' && projPreset &&
         projPreset.toLowerCase().includes(x.filament.toLowerCase().split(' ')[0]));
       const sameMat = state.filaments.filter(f => !projType || f.material === projType);
-      const recName = (cal && cal.filament) || (sameMat[0] && sameMat[0].name) || state.filaments[0].name;
+      // Part-based material call from the file/object name.
+      const nameHay = ((flow.parsed && (flow.parsed.objectName || '')) + ' ' +
+        (flow.parsed && flow.parsed.fileName || '')).toLowerCase();
+      const functional = /(tool|case|bracket|mount|holder|box|insert|adapter|gear|hook|clamp|stand|tray|organizer|spool)/.test(nameHay);
+      const decorative = /(bobblehead|figure|vase|statue|toy|ornament|dragon|model|bust|mini)/.test(nameHay);
+      const flexible = /(gasket|seal|tire|grip|bumper|flex)/.test(nameHay);
+      let recName, recWhy;
+      const byMat = m => state.filaments.find(f => f.material === m);
+      if (flexible && byMat('TPU')) { recName = byMat('TPU').name; recWhy = 'Flexible part — TPU'; }
+      else if (functional && byMat('PETG')) { recName = byMat('PETG').name; recWhy = 'Functional part — PETG for strength/heat'; }
+      else if (decorative && byMat('PLA')) {
+        recName = (cal && cal.filament) || byMat('PLA').name;
+        recWhy = 'Decorative part — PLA for detail/finish';
+      } else {
+        recName = (cal && cal.filament) || (sameMat[0] && sameMat[0].name) || state.filaments[0].name;
+        recWhy = cal ? 'Your calibrated preset: ' + cal.name : 'Best match for this file';
+      }
       const recMat = (state.filaments.find(f => f.name === recName) || {}).material || projType;
       const second = state.filaments.find(f => f.name !== recName && f.material !== recMat)
         || state.filaments.find(f => f.name !== recName);
       const rest = state.filaments.filter(f => f.name !== recName && (!second || f.name !== second.name));
-      body += `<button class="opt" data-fil="${esc(recName)}">${esc(recName)} <span style="background:#f5c518;color:#111;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;vertical-align:2px">RECOMMENDED</span><small>${cal ? 'Your calibrated preset: ' + esc(cal.name) : 'Best match for this file'}</small></button>`;
+      body += `<button class="opt" data-fil="${esc(recName)}">${esc(recName)} <span style="background:#f5c518;color:#111;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;vertical-align:2px">RECOMMENDED</span><small>${esc(recWhy)}</small></button>`;
       if (second) body += `<button class="opt" data-fil="${esc(second.name)}">${esc(second.name)}<small>Fine second choice</small></button>`;
       body += `<button class="opt" id="filListBtn">Choose from list<small>Pick a different filament</small></button>
         <div id="filList" style="display:none">
