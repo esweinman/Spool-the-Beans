@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.7.8';
+  const APP_VERSION_FALLBACK = '1.7.9';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.7.9', date: '2026-12-31', notes: ['Choose filament RECOMMENDED option is your calibrated filament preset and picks it explicitly.'] },
     { version: '1.7.8', date: '2026-12-31', notes: ['Slot pick updates project color and preview. Save setup goes to History only; marking Successful adds the preset. Presets page is a finalized list with Export/Delete/Back.'] },
     { version: '1.7.7', date: '2026-12-31', notes: ['Results: pick which loaded slot/color each project color prints in; warnings update.'] },
     { version: '1.7.6', date: '2026-12-31', notes: ['Results show only changes; Already right card and no-op changes removed.'] },
@@ -639,7 +640,9 @@
       const second = state.filaments.find(f => f.name !== recName && f.material !== recMat)
         || state.filaments.find(f => f.name !== recName);
       const rest = state.filaments.filter(f => f.name !== recName && (!second || f.name !== second.name));
-      body += `<button class="opt" data-fil="${esc(recName)}">${esc(recName)} <span style="background:#f5c518;color:#111;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;vertical-align:2px">RECOMMENDED</span><small>${esc(recWhy)}</small></button>`;
+      const recPreset = state.presets.find(x => x.kind === 'filament' && /calibrated/i.test(x.name) &&
+        x.name.toLowerCase().startsWith(recName.split(' ')[0].toLowerCase()));
+      body += `<button class="opt" data-fil="${esc(recName)}" data-preset="${esc(recPreset ? recPreset.name : '')}">${esc(recPreset ? recPreset.name : recName)} <span style="background:#f5c518;color:#111;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;vertical-align:2px">RECOMMENDED</span><small>${esc(recWhy)}</small></button>`;
       if (second) body += `<button class="opt" data-fil="${esc(second.name)}">${esc(second.name)}<small>Fine second choice</small></button>`;
       body += `<button class="opt" id="filListBtn">Choose from list<small>Pick a different filament</small></button>
         <div id="filList" style="display:none">
@@ -685,6 +688,7 @@
     $app.querySelectorAll('[data-fil]').forEach(b => b.onclick = () => {
       flow.answers.filamentChoice = b.dataset.fil;
       flow.answers.filament = b.dataset.fil;
+      flow.answers.filamentPreset = b.dataset.preset || '';
       flow.qi++; render();
     });
     const filListBtn = document.getElementById('filListBtn');
@@ -885,7 +889,8 @@
 
     // Filament preset match
     const filamentName = a.filament || (flow.projectFilaments[0] && flow.projectFilaments[0].preset) || '';
-    const cal = state.presets.find(x => x.kind === 'filament' && filamentName &&
+    const cal = (a.filamentPreset && state.presets.find(x => x.name === a.filamentPreset)) ||
+      state.presets.find(x => x.kind === 'filament' && x.filament && filamentName &&
       (!x.printer || x.printer.toLowerCase() === state.settings.printerModel.toLowerCase()) &&
       (filamentName.toLowerCase().includes(x.filament.toLowerCase().split(' ')[0]) || x.filament.toLowerCase().includes(filamentName.toLowerCase().split(' ')[0])));
     if (cal) {
