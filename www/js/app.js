@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.61';
+  const APP_VERSION_FALLBACK = '1.9.62';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -601,6 +601,14 @@
     const displayPart = /(bobblehead|figure|vase|statue|toy|ornament|dragon|bust|mini|figurine)/.test(nameHay2);
     const functionalPart = /(tool|case|bracket|mount|holder|box|insert|adapter|gear|hook|clamp|stand|tray|organizer|spool|jig|fixture)/.test(nameHay2);
     const detailed = density > 800 || slopeFrac > 0.45 || displayPart;
+    // Nozzle advice: only when a swap clearly pays off.
+    flow.nozzleAdvice = '';
+    if (maxDim && maxDim < 40 && detailed)
+      flow.nozzleAdvice = 'A 0.2 nozzle would sharpen this — small detailed model, features near the 0.4 line width. Costs ~2x print time, weaker bonding, clogs easily; plain PLA only, no silk/marble/CF.';
+    else if (maxDim > 180 && !detailed && functionalPart)
+      flow.nozzleAdvice = 'A 0.6 nozzle would print this up to ~2x faster and stronger — large functional part, detail is coarse. Softer edges, more visible lines; also the safe choice for CF/wood/glow filaments.';
+    else if (density > 2500 && maxDim < 80)
+      flow.nozzleAdvice = 'Very fine detail for its size — a 0.2 nozzle resolves horizontal detail (text, faces) that thin layers alone cannot. ~2x slower, plain filament only.';
     const speedRec = detailed || (lh && lh <= 0.12) || (maxDim && maxDim < 50) ? 'fine'
       : functionalPart || (lh && lh >= 0.28) || maxDim > 150 ? 'fast' : 'standard';
     qs.push({ id: 'speed', q: 'Speed?', type: 'choice', options: [
@@ -1129,6 +1137,7 @@
         ${g.items.map(c => `<div class="row"><span>${esc(c.setting)}</span><span class="v">${c.from ? `<span class="muted">${esc(c.from)} →</span> ` : ''}${esc(c.to)}</span></div>`).join('')}
         </div>`).join('')
         : '<div class="card">No changes needed from your answers.</div>'}
+      ${flow.nozzleAdvice ? `<div class="card"><span class="tag">NOZZLE</span><div class="small" style="margin-top:7px">${esc(flow.nozzleAdvice)}</div></div>` : ''}
       ${presetCardHtml()}
       ${flow.converted ? '<button class="btn" id="dlConverted2">Download converted 3MF</button>' : ''}
       <div class="btnrow">
