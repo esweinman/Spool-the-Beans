@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.16.0';
+  const APP_VERSION_FALLBACK = '1.17.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1137,6 +1137,47 @@
     };
   }
 
+  function slotPickLabel(i) {
+    const v = (flow.slotMap || [])[i];
+    if (!v) return 'Auto';
+    if (String(v).startsWith('fil:')) { const [fn, fc] = v.slice(4).split('|'); return fn + (fc ? ' — ' + fc : ''); }
+    const sl = (flow.slots || []).find(x => x.label === v);
+    return sl ? sl.label + ' — ' + sl.type + ' ' + sl.colour : v;
+  }
+  function openSlotPicker(i) {
+    const mat = ((state.filaments.find(f => f.name === flow.answers.filamentChoice) || {}).material || '').toUpperCase().split(' ')[0];
+    const slots = flow.slots.filter(sl => !sl.empty && (!flow.answers.filamentChoice || sl.type.toUpperCase().includes(mat)));
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99;overflow:auto;padding:16px';
+    ov.innerHTML = `<div class="card" style="max-width:520px;margin:24px auto">
+      <div style="font-weight:800;margin-bottom:8px">Project color ${i + 1}</div>
+      <button class="btn" data-pick="" style="text-align:left">Auto</button>
+      ${slots.map(sl => `<button class="btn" data-pick="${esc(sl.label)}" style="text-align:left"><span class="swatch" style="background:${esc(sl.colour)}"></span> ${esc(sl.label)} — ${esc(sl.type)}</button>`).join('')}
+      ${[...new Set(state.filaments.map(fl => fl.name))].map(nm => `
+        <div class="muted small" style="margin:14px 0 4px;font-weight:700">${esc(nm)}</div>
+        ${state.filaments.filter(fl => fl.name === nm).map(fl => `
+          <button class="btn" data-pick="fil:${esc(fl.name)}|${esc(fl.colorName || '')}" style="text-align:left"><span class="swatch" style="background:${esc(fl.color || '#888')}"></span> ${esc(fl.colorName || fl.name)}</button>`).join('')}`).join('')}
+    </div>`;
+    ov.onclick = e => { if (e.target === ov) ov.remove(); };
+    ov.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => {
+      flow.slotMap = flow.slotMap || [];
+      flow.slotMap[i] = b.dataset.pick;
+      const pf = flow.projectFilaments.map((f, j) => {
+        const sl = (flow.slots || []).find(x => x.label === flow.slotMap[j]);
+        if (sl) return { ...f, type: sl.type, colour: sl.colour, nozzle: sl.external ? 'aux' : 'main' };
+        if (String(flow.slotMap[j] || '').startsWith('fil:')) {
+          const [fn, fc] = flow.slotMap[j].slice(4).split('|');
+          const fl = state.filaments.find(x => x.name === fn && (x.colorName || '') === (fc || '')) || state.filaments.find(x => x.name === fn);
+          if (fl) return { ...f, type: fl.material, colour: fl.color || f.colour, nozzle: 'main' };
+        }
+        return { ...f, nozzle: 'main' };
+      });
+      pf.forEach((f, j) => { if (flow.slotMap[j]) flow.projectFilaments[j].colour = f.colour; });
+      flow.warnings = STBPrinter.mappingWarnings(pf, flow.slots || []);
+      ov.remove(); render();
+    });
+    document.body.appendChild(ov);
+  }
   function renderResults() {
     const slotHtml = !caps().bambu ? '' : flow.slots ? `
       <div class="card"><span class="tag">LIVE SLOTS</span>
@@ -1154,15 +1195,7 @@
       ${flow.slots && flow.projectFilaments.length ? `<div class="card"><span class="tag">PRINT COLORS</span>
         ${flow.projectFilaments.map((f, i) => `
           <label class="f">Project color ${i + 1}${f.colour ? ` <span class="swatch" style="background:${esc(f.colour)}"></span> ${esc(f.colour)}` : ''}</label>
-          <select data-slotpick="${i}">
-            <option value="">Auto</option>
-            ${flow.slots.filter(sl => !sl.empty && (!flow.answers.filamentChoice ||
-              sl.type.toUpperCase().includes(((state.filaments.find(f => f.name === flow.answers.filamentChoice) || {}).material || '').toUpperCase().split(' ')[0]))).map(sl =>
-              `<option value="${esc(sl.label)}"${(flow.slotMap || [])[i] === sl.label ? ' selected' : ''}>${esc(sl.label)} — ${esc(sl.type)} ${esc(sl.colour)}</option>`).join('')}
-            ${[...new Set(state.filaments.map(fl => fl.name))].map(nm => `<optgroup label="${esc(nm)}">
-              ${state.filaments.filter(fl => fl.name === nm).map(fl => `<option value="fil:${esc(fl.name)}|${esc(fl.colorName || '')}"${(flow.slotMap || [])[i] === 'fil:' + fl.name + '|' + (fl.colorName || '') ? ' selected' : ''}>${esc(fl.colorName || fl.name)}</option>`).join('')}
-            </optgroup>`).join('')}
-          </select>`).join('')}
+          <button class="btn" data-slotbtn="${i}" style="text-align:left">${esc(slotPickLabel(i))}</button>`).join('')}
         <div class="small muted" style="margin-top:6px">Pick which loaded slot each project color prints in.</div>
       </div>` : ''}
       ${(flow.geoFlags || []).filter(f => f.id === 'too-big').map(f => `<div class="card bad"><span class="tag bad">TOO BIG</span><div class="small" style="margin-top:7px">${esc(f.text)}</div></div>`).join('')}
@@ -1188,23 +1221,7 @@
     bindPlateSwitcher();
     const dl = document.getElementById('dlConverted2');
     if (dl) dl.onclick = () => downloadBlob(flow.converted, flow.parsed.fileName.replace(/\.3mf$/i, '') + '-' + state.settings.printerModel.replace(/^Bambu Lab /, '').replace(/\s+/g, '') + '.3mf');
-    $app.querySelectorAll('[data-slotpick]').forEach(sel => sel.onchange = () => {
-      flow.slotMap = flow.slotMap || [];
-      flow.slotMap[+sel.dataset.slotpick] = sel.value;
-      const pf = flow.projectFilaments.map((f, i) => {
-        const sl = (flow.slots || []).find(x => x.label === flow.slotMap[i]);
-        if (sl) return { ...f, type: sl.type, colour: sl.colour, nozzle: sl.external ? 'aux' : 'main' };
-        if (String(flow.slotMap[i] || '').startsWith('fil:')) {
-          const [fn, fc] = flow.slotMap[i].slice(4).split('|');
-          const fl = state.filaments.find(x => x.name === fn && (x.colorName || '') === (fc || '')) || state.filaments.find(x => x.name === fn);
-          if (fl) return { ...f, type: fl.material, colour: fl.color || f.colour, nozzle: 'main' };
-        }
-        return { ...f, nozzle: 'main' };
-      });
-      pf.forEach((f, i) => { if (flow.slotMap[i]) flow.projectFilaments[i].colour = f.colour; });
-      flow.warnings = STBPrinter.mappingWarnings(pf, flow.slots || []);
-      render();
-    });
+    $app.querySelectorAll('[data-slotbtn]').forEach(b => b.onclick = () => openSlotPicker(+b.dataset.slotbtn));
     const rb = document.getElementById('resultsBack');
     if (rb) rb.onclick = () => { flow.step = 'questions'; flow.qi = flow.plan.length - 1; render(); };
     document.getElementById('copyBtn').onclick = async () => {
