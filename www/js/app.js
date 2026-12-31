@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.3.0';
+  const APP_VERSION_FALLBACK = '1.3.1';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.3.1', date: '2026-12-30', notes: ['Removed the "What are you printing?" question — history matching now runs off the file/object name automatically. Faster builds: Gradle wrapper jar committed, no regeneration steps.'] },
     { version: '1.3.0', date: '2026-12-30', notes: ['Printer is now a preset: it lives at the top of the Presets page (tap to edit model, nozzle, plate, build volume, or change printer). Presets page is grouped into cards: Printer, Filament presets, Process presets, Filament types. Settings is slimmed down to printer connection + app version/changelog. Upload picker no longer greys out .3mf files on Android (type detected from file contents).'] },
     { version: '1.2.0', date: '2026-12-30', notes: ['Updates are fully in-app: a popup on open when a new version exists, download with progress inside the app, then Android\'s install confirm. No browser, no Downloads folder.'] },
     { version: '1.1.0', date: '2026-12-28', notes: ['First-run printer picker: pick your printer from a searchable list before anything else; change it later in Settings. Printer-specific logic (live slots, AMS/aux mapping, Bambu Studio tabs, 3MF conversion) now applies only where your printer has that feature. Removed no-file mode.'] },
@@ -235,7 +236,6 @@
     const p = flow.parsed;
     const fileSaysFilament = p && flow.projectFilaments.length && flow.projectFilaments.some(f => f.type);
     if (!fileSaysFilament) qs.push({ id: 'filament', q: 'What filament, and how many?', type: 'filament' });
-    qs.push({ id: 'printType', q: 'What are you printing?', type: 'text', placeholder: 'e.g. tool case insert, spool adapter, card' });
     const flags = p ? STBParse.geometryFlags(p.geo, printer().buildVolume) : [];
     flow.geoFlags = flags;
     if (flags.some(f => f.id === 'overhang'))
@@ -260,10 +260,11 @@
 
   function renderQuestions() {
     if (!flow.plan) { flow.plan = questionPlan(); flow.qi = 0; }
-    // After printType is answered, check history: known type gets past-solution branch.
-    if (flow.answers.printType && !flow.pastChecked) {
+    // History match runs off the file/object name — no question asked.
+    if (!flow.pastChecked) {
       flow.pastChecked = true;
-      flow.pastSetup = findPastSetup(flow.answers.printType);
+      const nameForMatch = (flow.parsed && (flow.parsed.objectName || flow.parsed.fileName)) || '';
+      flow.pastSetup = findPastSetup(nameForMatch.replace(/\.(3mf|stl)$/i, '').replace(/[_-]+/g, ' '));
       if (flow.pastSetup) {
         const past = flow.pastSetup;
         flow.plan.splice(flow.qi, 0, {
