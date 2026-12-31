@@ -1,9 +1,10 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.6.4';
+  const APP_VERSION_FALLBACK = '1.6.5';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.6.5', date: '2026-12-31', notes: ['Tap the preview for a big 3D popup: drag to rotate, pinch to zoom, tap outside to close.', 'Settings: Printer, Filament presets, and Printer connection are buttons opening their own windows.'] },
     { version: '1.6.4', date: '2026-12-31', notes: ['Export process presets from the Presets page: tick which ones, each downloads as a Bambu Studio-importable .json.'] },
     { version: '1.6.3', date: '2026-12-31', notes: ['One Save setup + preset button does both: saves the print run to History and the settings as a preset (suggested name), linked together.'] },
     { version: '1.6.2', date: '2026-12-31', notes: ['Model preview from the plate images embedded in the 3MF, with a Plate 1 / Plate 2 switcher on multi-plate files. Shown on upload, first question, and results.'] },
@@ -95,6 +96,7 @@
   let flow = null;     // active decision flow
   let viewingSetupId = null;
   let editingPresetId = null;
+  let presetReturn = 'presets';
   let editingFilamentId = null;
 
   const $app = document.getElementById('app');
@@ -220,7 +222,7 @@
     if (!plates || !plates.length) return '';
     const idx = Math.min(flow.plateIdx || 0, plates.length - 1);
     return `<div class="card"><span class="tag">PREVIEW</span>
-      <img src="${plates[idx].img}" alt="Plate ${plates[idx].index} preview" style="width:100%;border-radius:12px;margin-top:10px;display:block">
+      <img id="previewImg" src="${plates[idx].img}" alt="Plate ${plates[idx].index} preview" style="width:100%;border-radius:12px;margin-top:10px;display:block;cursor:pointer">
       ${plates.length > 1 ? `<div class="btnrow" style="margin-top:10px">${plates.map((pl, i) =>
         `<button class="btn${i === idx ? ' primary' : ''}" data-plate="${i}">Plate ${pl.index}</button>`).join('')}</div>` : ''}
     </div>`;
@@ -229,6 +231,91 @@
     $app.querySelectorAll('[data-plate]').forEach(b => b.onclick = () => {
       flow.plateIdx = +b.dataset.plate; render();
     });
+    const img = document.getElementById('previewImg');
+    if (img) img.onclick = open3DViewer;
+  }
+
+  // Tap preview -> big popup with drag-to-rotate 3D mesh. Tap outside to close.
+  function open3DViewer() {
+    const mesh = flow && flow.parsed && flow.parsed.mesh;
+    const modal = document.createElement('div');
+    modal.style.cssText = 'position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:14px';
+    modal.innerHTML = `<div class="card" style="width:100%;max-width:640px;margin:0;background:#141a20">
+      <span class="tag">3D PREVIEW</span>
+      ${mesh && mesh.length ? '<canvas id="viewer3d" style="width:100%;height:62vh;display:block;touch-action:none"></canvas><div class="muted small" style="text-align:center;margin-top:8px">Drag to rotate · pinch to zoom · tap outside to close</div>'
+        : '<p class="sub">No mesh in this file to rotate.</p>'}
+    </div>`;
+    document.body.appendChild(modal);
+    modal.onclick = e => { if (e.target === modal) modal.remove(); };
+    if (!mesh || !mesh.length) return;
+    const cv = modal.querySelector('#viewer3d');
+    const ctx = cv.getContext('2d');
+    // center + scale
+    let mn = [1e9,1e9,1e9], mx = [-1e9,-1e9,-1e9];
+    for (const v of mesh) for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], v[i]); mx[i] = Math.max(mx[i], v[i]); }
+    const c = mn.map((v, i) => (v + mx[i]) / 2);
+    const span = Math.max(mx[0]-mn[0], mx[1]-mn[1], mx[2]-mn[2]) || 1;
+    let ax = -0.9, ay = 0.7, zoom = 1;
+    function draw() {
+      const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+      if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      const scale = Math.min(w, h) * 0.92 * zoom / span;
+      const ca = Math.cos(ax), sa = Math.sin(ax), cb = Math.cos(ay), sb = Math.sin(ay);
+      const faces = [];
+      for (let i = 0; i + 2 < mesh.length; i += 3) {
+        const pts = [];
+        let zsum = 0;
+        for (let k = 0; k < 3; k++) {
+          const v = mesh[i + k];
+          let x = v[0] - c[0], y = v[1] - c[1], z = v[2] - c[2];
+          let x1 = x * cb - y * sb, y1 = x * sb + y * cb;
+          let y2 = y1 * ca - z * sa, z2 = y1 * sa + z * ca;
+          pts.push([w / 2 + x1 * scale, h / 2 - z2 * scale]);
+          zsum += y2;
+        }
+        // normal for shading (screen-space cross product sign + depth)
+        const ux = pts[1][0]-pts[0][0], uy = pts[1][1]-pts[0][1];
+        const vx = pts[2][0]-pts[0][0], vy = pts[2][1]-pts[0][1];
+        faces.push({ pts, depth: zsum / 3, shade: Math.abs(ux * vy - uy * vx) });
+      }
+      faces.sort((a, b) => a.depth - b.depth);
+      const maxShade = Math.max(...faces.map(f => f.shade), 1);
+      for (const f of faces) {
+        const t = 0.35 + 0.65 * Math.min(1, f.shade / (maxShade * 0.25));
+        ctx.fillStyle = `rgb(${Math.round(20*t)},${Math.round(184*t)},${Math.round(166*t)})`;
+        ctx.beginPath();
+        ctx.moveTo(f.pts[0][0], f.pts[0][1]);
+        ctx.lineTo(f.pts[1][0], f.pts[1][1]);
+        ctx.lineTo(f.pts[2][0], f.pts[2][1]);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+    draw();
+    const pointers = new Map();
+    let lastPinch = 0;
+    cv.addEventListener('pointerdown', e => { pointers.set(e.pointerId, [e.clientX, e.clientY]); cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointermove', e => {
+      if (!pointers.has(e.pointerId)) return;
+      const prev = pointers.get(e.pointerId);
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pointers.size === 1) {
+        ay += (e.clientX - prev[0]) * 0.01;
+        ax += (e.clientY - prev[1]) * 0.01;
+        ax = Math.max(-Math.PI, Math.min(Math.PI, ax));
+      } else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const d = Math.hypot(a[0]-b[0], a[1]-b[1]);
+        if (lastPinch) zoom = Math.max(0.3, Math.min(5, zoom * d / lastPinch));
+        lastPinch = d;
+      }
+      draw();
+    });
+    const end = e => { pointers.delete(e.pointerId); lastPinch = 0; };
+    cv.addEventListener('pointerup', end);
+    cv.addEventListener('pointercancel', end);
+    cv.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(0.3, Math.min(5, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); draw(); }, { passive: false });
   }
 
   function renderMismatch() {
@@ -865,16 +952,6 @@
     const filamentPresets = state.presets.filter(p => p.kind !== 'process');
     const processPresets = state.presets.filter(p => p.kind === 'process');
     shell(`
-      <h2>Printer</h2>
-      <div class="card listitem" id="printerCard">
-        <div class="flexbetween"><div style="font-weight:750">${esc(ps.printerLabel)}</div><span class="tag good">SAVED</span></div>
-        <div class="muted small" style="margin-top:5px">${esc(ps.printerModel)}${ps.nozzle ? ' · ' + esc(ps.nozzle) + (ps.nozzleType ? ' ' + esc(ps.nozzleType) : '') : ''}${ps.plate ? ' · ' + esc(ps.plate) : ''} · ${ps.buildVolume.x} × ${ps.buildVolume.y} × ${ps.buildVolume.z} mm</div>
-      </div>
-      <h2>Filament presets</h2>
-      <div class="card">
-        <p class="sub" style="margin-top:0">Calibrated and ongoing filament presets. Status updates from print outcomes.</p>
-        ${filamentPresets.length ? filamentPresets.map(presetRow).join('') : '<div class="muted small">None yet.</div>'}
-      </div>
       <h2>Process presets</h2>
       <div class="card">
         ${processPresets.length ? processPresets.map(presetRow).join('') : '<div class="muted small">None yet.</div>'}
@@ -892,7 +969,6 @@
       </div>
       <button class="btn" id="addFilament">Add filament type</button>
     `);
-    document.getElementById('printerCard').onclick = () => { screen = 'printerEdit'; render(); };
     $app.querySelectorAll('[data-preset]').forEach(c => c.onclick = () => { editingPresetId = c.dataset.preset; screen = 'presetEdit'; render(); });
     $app.querySelectorAll('[data-filament]').forEach(c => c.onclick = () => { editingFilamentId = c.dataset.filament; screen = 'filamentEdit'; render(); });
     document.getElementById('addPreset').onclick = () => {
@@ -983,7 +1059,7 @@
       p.kFactor = document.getElementById('pK').value.trim();
       p.notes = document.getElementById('pNotes').value.trim();
     };
-    document.getElementById('savePreset').onclick = () => { collect(); save(); toast('Preset saved'); screen = 'presets'; render(); };
+    document.getElementById('savePreset').onclick = () => { collect(); save(); toast('Preset saved'); screen = presetReturn; render(); };
     document.getElementById('exportPreset').onclick = () => {
       collect(); save();
       // Bambu Studio-style filament preset JSON (importable via Studio's
@@ -1002,9 +1078,9 @@
     };
     document.getElementById('deletePreset').onclick = () => {
       state.presets = state.presets.filter(x => x.id !== p.id);
-      save(); screen = 'presets'; render();
+      save(); screen = presetReturn; render();
     };
-    document.getElementById('backPresets').onclick = () => { screen = 'presets'; render(); };
+    document.getElementById('backPresets').onclick = () => { screen = presetReturn; render(); };
   }
 
   async function importPresetFile(file) {
@@ -1164,24 +1240,21 @@
     document.getElementById('changePrinter').onclick = () => {
       collect(); save(); pickerReturn = 'printerEdit'; pickerQuery = ''; screen = 'printerPicker'; render();
     };
-    document.getElementById('backPresets2').onclick = () => { screen = 'presets'; render(); };
+    document.getElementById('backPresets2').onclick = () => { screen = 'settings'; render(); };
   }
 
   // ---------- Settings ----------
+  function settingsButton(id, label) {
+    return `<div class="card listitem" id="${id}" style="display:flex;justify-content:space-between;align-items:center">
+      <div style="font-weight:700">${label}</div><div class="muted" style="font-size:20px">\u203a</div></div>`;
+  }
+
   function renderSettings() {
-    const s = state.settings;
     shell(`
       <h2>Settings</h2>
-      ${caps().bambu && caps().ams ? `<h2>Printer connection</h2>
-      <div class="card">
-        <p class="sub" style="margin-top:0">Live AMS/external slots, read-only. From the printer screen: network settings show IP and access code; serial is in device info.</p>
-        <label class="f">Printer IP</label><input type="text" id="sIp" value="${esc(s.printerIp)}" placeholder="192.168.1.x">
-        <label class="f">Serial number</label><input type="text" id="sSerial" value="${esc(s.printerSerial)}">
-        <label class="f">LAN access code</label><div style="position:relative"><input type="password" id="sCode" value="${esc(s.printerAccessCode)}" style="padding-right:52px"><button type="button" id="sCodeEye" aria-label="Show code" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--muted);font-size:20px;padding:8px">👁</button></div>
-        <button class="btn" id="testPrinter">Test printer connection</button>
-        <div id="testResult"></div>
-        <button class="btn primary" id="saveSettings">Save connection</button>
-      </div>` : ''}
+      ${settingsButton('goPrinter', 'Printer')}
+      ${settingsButton('goFilamentPresets', 'Filament presets')}
+      ${caps().bambu && caps().ams ? settingsButton('goConnection', 'Printer connection') : ''}
       <h2>App</h2>
       <div class="card">
         <div class="row"><span class="k">App version</span><span class="v">${esc(appVersion)}</span></div>
@@ -1189,45 +1262,86 @@
         <div id="updateResult"></div>
       </div>
       <div class="card listitem" id="changelogCard">
-        <div class="row"><span class="k">Changelog</span><span class="v">${esc(CHANGELOG[0].version)} <span class="muted" id="changelogChevron">▸</span></span></div>
+        <div class="row"><span class="k">Changelog</span><span class="v">${esc(CHANGELOG[0].version)} <span class="muted" id="changelogChevron">\u25b8</span></span></div>
         <div id="changelogBody" style="display:none">
           ${CHANGELOG.slice(0, 3).map(c => `<div style="margin-top:12px"><b>${esc(c.version)}</b> <span class="muted small">${esc(c.date)}</span>
             ${c.notes.map(n => `<div class="small" style="margin-top:6px">${esc(n)}</div>`).join('')}</div>`).join('')}
         </div>
       </div>
     `);
-    const saveBtn = document.getElementById('saveSettings');
-    if (saveBtn) saveBtn.onclick = () => {
-      s.printerIp = document.getElementById('sIp').value.trim();
-      s.printerSerial = document.getElementById('sSerial').value.trim();
-      s.printerAccessCode = document.getElementById('sCode').value.trim();
-      save(); toast('Connection saved'); render();
+    document.getElementById('goPrinter').onclick = () => { screen = 'printerEdit'; render(); };
+    document.getElementById('goFilamentPresets').onclick = () => { screen = 'filamentPresets'; render(); };
+    const gc = document.getElementById('goConnection');
+    if (gc) gc.onclick = () => { screen = 'connection'; render(); };
+    document.getElementById('checkUpdate').onclick = () => checkForUpdate(true);
+    document.getElementById('changelogCard').onclick = () => {
+      const body = document.getElementById('changelogBody');
+      const open = body.style.display === 'none';
+      body.style.display = open ? 'block' : 'none';
+      document.getElementById('changelogChevron').textContent = open ? '\u25be' : '\u25b8';
     };
-    const testBtn = document.getElementById('testPrinter');
-    if (testBtn) testBtn.onclick = async () => {
+  }
+
+  function renderFilamentPresets() {
+    const filamentPresets = state.presets.filter(p => p.kind !== 'process');
+    shell(`
+      <h2>Filament presets</h2>
+      <div class="card">
+        <p class="sub" style="margin-top:0">Calibrated and ongoing filament presets. Status updates from print outcomes.</p>
+        ${filamentPresets.length ? filamentPresets.map(p => `
+        <div class="listitem" data-preset="${p.id}" style="padding:12px 0;border-top:1px solid var(--border)">
+          <div class="flexbetween"><div style="font-weight:750">${esc(p.name)}</div>${statusTag(p.status)}</div>
+          <div class="muted small" style="margin-top:5px">${esc(p.filament || '')} \u00b7 ${esc(p.printer || '')} \u00b7 ${esc(p.date || '')}</div>
+        </div>`).join('') : '<div class="muted small">None yet.</div>'}
+      </div>
+      <button class="btn primary" id="addFilamentPreset">Add preset</button>
+      <button class="btn" id="backSettings">Back</button>
+    `);
+    $app.querySelectorAll('[data-preset]').forEach(c => c.onclick = () => { editingPresetId = c.dataset.preset; presetReturn = 'filamentPresets'; screen = 'presetEdit'; render(); });
+    document.getElementById('addFilamentPreset').onclick = () => {
+      const p = { id: uid(), name: '', kind: 'filament', filament: '', printer: state.settings.printerModel,
+        date: new Date().toISOString().slice(0, 10), status: 'ongoing', flowRatio: '', kFactor: '', notes: '', changes: [], linkedSetups: [] };
+      state.presets.unshift(p); save();
+      editingPresetId = p.id; presetReturn = 'filamentPresets'; screen = 'presetEdit'; render();
+    };
+    document.getElementById('backSettings').onclick = () => { screen = 'settings'; render(); };
+  }
+
+  function renderConnection() {
+    const s = state.settings;
+    shell(`
+      <h2>Printer connection</h2>
+      <div class="card">
+        <label class="f">Printer IP</label><input type="text" id="sIp" value="${esc(s.printerIp)}" placeholder="192.168.1.x">
+        <label class="f">Serial number</label><input type="text" id="sSerial" value="${esc(s.printerSerial)}">
+        <label class="f">LAN access code</label><div style="position:relative"><input type="password" id="sCode" value="${esc(s.printerAccessCode)}" style="padding-right:52px"><button type="button" id="sCodeEye" aria-label="Show code" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--muted);font-size:20px;padding:8px">\U0001f441</button></div>
+        <button class="btn" id="testPrinter">Test connection</button>
+        <div id="testResult"></div>
+        <button class="btn primary" id="saveSettings">Save connection</button>
+        <button class="btn" id="backSettings">Back</button>
+      </div>
+    `);
+    const collect = () => {
       s.printerIp = document.getElementById('sIp').value.trim();
       s.printerSerial = document.getElementById('sSerial').value.trim();
       s.printerAccessCode = document.getElementById('sCode').value.trim();
       save();
+    };
+    document.getElementById('saveSettings').onclick = () => { collect(); toast('Connection saved'); screen = 'settings'; render(); };
+    document.getElementById('testPrinter').onclick = async () => {
+      collect();
       const el = document.getElementById('testResult');
-      el.innerHTML = '<div class="card muted">Connecting…</div>';
+      el.innerHTML = '<div class="card muted">Connecting\u2026</div>';
       const res = await STBPrinter.readSlots(state.settings);
       el.innerHTML = res.ok
         ? `<div class="card"><span class="tag good">CONNECTED</span><div class="small" style="margin-top:7px">${res.slots.map(x => `${esc(x.label)}: ${x.empty ? 'empty' : esc(x.type) + ' ' + esc(x.colour)}`).join('<br>')}</div></div>`
         : `<div class="card bad"><span class="tag bad">FAILED</span><div class="small" style="margin-top:7px">${esc(res.reason)}</div></div>`;
     };
-    document.getElementById('checkUpdate').onclick = () => checkForUpdate(true);
-    const sEye = document.getElementById('sCodeEye');
-    if (sEye) sEye.onclick = () => {
+    document.getElementById('sCodeEye').onclick = () => {
       const i = document.getElementById('sCode');
       i.type = i.type === 'password' ? 'text' : 'password';
     };
-    document.getElementById('changelogCard').onclick = () => {
-      const body = document.getElementById('changelogBody');
-      const open = body.style.display === 'none';
-      body.style.display = open ? 'block' : 'none';
-      document.getElementById('changelogChevron').textContent = open ? '▾' : '▸';
-    };
+    document.getElementById('backSettings').onclick = () => { screen = 'settings'; render(); };
   }
 
   // ---------- Update check ----------
@@ -1365,6 +1479,8 @@
     else if (screen === 'filamentEdit') renderFilamentEdit();
     else if (screen === 'printerEdit') renderPrinterEdit();
     else if (screen === 'settings') renderSettings();
+    else if (screen === 'filamentPresets') renderFilamentPresets();
+    else if (screen === 'connection') renderConnection();
     window.scrollTo(0, 0);
   }
 

@@ -102,6 +102,7 @@
           if (tris.length > 180000) break;
         }
         out.geo = analyzeTriangles(tris);
+        out.mesh = tris;
       }
     }
     return out;
@@ -127,7 +128,7 @@
       const step = Math.max(1, Math.floor(all.length / 60000)) * 3;
       for (let i = 0; i + 2 < all.length; i += step) tris.push(all[i], all[i + 1], all[i + 2]);
     }
-    return { kind: 'stl', fileName, settings: null, printerModel: null, filaments: [], geo: analyzeTriangles(tris) };
+    return { kind: 'stl', fileName, settings: null, printerModel: null, filaments: [], geo: analyzeTriangles(tris), mesh: tris };
   }
 
   // Rewrite a 3MF's project settings to Evan's saved printer. Designer process
