@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.14.0';
+  const APP_VERSION_FALLBACK = '1.15.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -292,15 +292,6 @@
       return '';
     }
     const idx = Math.min(flow.plateIdx || 0, plates.length - 1);
-    if (flow.slots && flow.parsed.plateMeshes &&
-        flow.parsed.plateMeshes[idx]) {
-      return `<div class="card"><span class="tag">PREVIEW</span>
-        <canvas id="previewCanvas" style="width:100%;height:280px;display:block;cursor:pointer;margin-top:10px"></canvas>
-        <div class="muted small" style="text-align:center">Tap to open 3D</div>
-        ${plates.length > 1 ? `<div class="btnrow" style="margin-top:10px">${plates.map((pl, i) =>
-          `<button class="btn${i === idx ? ' primary' : ''}" data-plate="${i}">Plate ${pl.index}</button>`).join('')}</div>` : ''}
-      </div>`;
-    }
     return `<div class="card"><span class="tag">PREVIEW</span>
       <img id="previewImg" src="${plates[idx].img}" alt="Plate ${plates[idx].index} preview" style="width:100%;border-radius:12px;margin-top:10px;display:block;cursor:pointer">
       ${plates.length > 1 ? `<div class="btnrow" style="margin-top:10px">${plates.map((pl, i) =>
