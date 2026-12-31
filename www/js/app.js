@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.22';
+  const APP_VERSION_FALLBACK = '1.9.23';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -983,6 +983,12 @@
     return `${brand}-${rest}-${nozzle}-${speed}${sup}${brim}${iface}`;
   }
 
+  function matchState() {
+    const name = suggestedPresetName();
+    return { name,
+      preset: state.presets.find(x => x.name === name),
+      hist: state.history.find(x => x.presetName === name || x.title === name) };
+  }
   function presetCardHtml() {
     const name = suggestedPresetName();
     const match = state.presets.find(x => x.name === name);
@@ -990,7 +996,7 @@
       const hist = state.history.find(x => x.presetName === name || x.title === name);
       if (hist) {
         return `<div class="card"><span class="tag">PRESET</span>
-          <div class="small" style="margin-top:7px">Matches your saved setup in History: <b>${esc(name)}</b><br>
+          <div class="small" style="margin-top:7px">Matches your saved setup in History: <b>${esc(name)}</b><br>Use <b>Update History setup</b> below to update it instead of saving a duplicate.<br>
           ${hist.outcome === 'success' ? 'Marked Successful.' : 'Mark it Successful in History to add it as a preset.'}</div></div>`;
       }
       return `<div class="card"><span class="tag">PRESET</span>
@@ -1004,7 +1010,7 @@
       return `<div class="row"><span>${esc(c.setting)}</span><span class="v">${esc(c.to)} ${same ? '✓' : 'vs ' + esc(recTo) + ' — differs'}</span></div>`;
     }).join('');
     return `<div class="card"><span class="tag">PRESET</span>
-      <div class="small" style="margin-top:7px">Matches your saved preset <b>${esc(match.name)}</b></div>${rows}</div>`;
+      <div class="small" style="margin-top:7px">Already a preset: <b>${esc(match.name)}</b> — nothing to save.</div>${rows}</div>`;
   }
 
   function renderResults() {
@@ -1044,7 +1050,7 @@
       ${flow.converted ? '<button class="btn" id="dlConverted2">Download converted 3MF</button>' : ''}
       <div class="btnrow">
         <button class="btn" id="copyBtn">Copy settings</button>
-        <button class="btn primary" id="saveBtn">${flow.savedId ? 'Saved' : 'Save setup'}</button>
+        <button class="btn primary" id="saveBtn" ${!flow.savedId && matchState().preset ? 'disabled style="opacity:.45"' : ''}>${flow.savedId ? 'Saved' : matchState().preset ? 'Already a preset' : matchState().hist ? 'Update History setup' : 'Save setup'}</button>
       </div>
       <button class="btn" id="doneBtn">Done</button>
     `);
@@ -1069,6 +1075,17 @@
     };
     document.getElementById('saveBtn').onclick = () => {
       if (flow.savedId) return;
+      const m = matchState();
+      if (m.preset) { toast('Already a preset: ' + m.name); return; }
+      if (m.hist) {
+        Object.assign(m.hist, { title: m.name, presetName: m.name,
+          date: new Date().toISOString().slice(0, 10),
+          fileName: flow.parsed ? flow.parsed.fileName : m.hist.fileName,
+          filamentSummary: flow.filamentSummary, answers: { ...flow.answers },
+          changes: flow.changes.map(c => ({ ...c })), alreadyRight: [...flow.alreadyRight],
+          warnings: [...flow.warnings] });
+        flow.savedId = m.hist.id; save(); toast('History setup updated'); render(); return;
+      }
       saveSetup(); render();
     };
     document.getElementById('doneBtn').onclick = () => { flow = null; screen = 'home'; render(); };
@@ -1105,7 +1122,7 @@
     shell(`
       <h2>Live</h2>
       <div id="camBox" style="width:100%;aspect-ratio:16/9;background:#000;border-radius:14px;display:flex;align-items:center;justify-content:center;color:#9fb3b0" class="small">Connecting to camera…</div>
-      <p class="sub" style="margin-top:12px">Needs <b>LAN mode liveview</b> ON: printer screen → Settings → LAN Only. Same Wi-Fi as the printer.</p>
+      <p class="sub" id="camHint" style="margin-top:12px">Needs <b>LAN mode liveview</b> ON: printer screen → Settings → LAN Only. Same Wi-Fi as the printer.</p>
       <div id="camStatus" class="card muted small">Reading printer status…</div>
       <button class="btn" id="camRetry">Reconnect camera</button>
     `);
@@ -1119,7 +1136,8 @@
       }
       if (cam.addListener) cam.addListener('cameraError', e => {
         const el = document.getElementById('camStatus');
-        if (el) el.innerHTML = e.message === 'Live' ? '<b>Live.</b>' : '<b>Camera error:</b> ' + esc(e.message || 'unknown');
+        if (el) if (e.message === 'Live') { const h = document.getElementById('camHint'); if (h) h.style.display = 'none'; }
+        el.innerHTML = e.message === 'Live' ? '<b>Live.</b>' : '<b>Camera error:</b> ' + esc(e.message || 'unknown');
       });
       const r = box.getBoundingClientRect();
       cam.start({
