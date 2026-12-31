@@ -221,7 +221,7 @@ public class CameraPlugin extends Plugin {
                         // after setup, stream raw interleaved data
                         byte[] buf = new byte[16384]; int n;
                         // only go raw once PLAY response seen: detect by Range/RTP-Info
-                        if (headers.toLowerCase().contains("rtp-info")) {
+                        if (headers.toLowerCase().contains("rtp-info") || (lastRequest != null && lastRequest.startsWith("PLAY"))) {
                             while ((n = sin.read(buf)) > 0) { cout.write(buf, 0, n); cout.flush(); }
                             break;
                         }
