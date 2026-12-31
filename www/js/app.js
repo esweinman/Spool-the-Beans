@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.60';
+  const APP_VERSION_FALLBACK = '1.9.61';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -578,9 +578,31 @@
     const triCount = p && p.plateMeshes && p.plateMeshes[0] ? p.plateMeshes[0].mesh.length / 3
       : (p && p.mesh ? p.mesh.length / 3 : 0);
     const density = maxDim ? triCount / maxDim : 0;
-    const detailed = density > 800;
+    // Shallow-slope fraction: faces neither flat nor vertical stair-step
+    // visibly at thick layers (domes, faces, rounded tops).
+    let slopeFrac = 0;
+    const meshArr = p && p.plateMeshes && p.plateMeshes[0] ? p.plateMeshes[0].mesh : (p && p.mesh);
+    if (meshArr && meshArr.length > 300) {
+      let sloped = 0, sampled = 0;
+      const step = Math.max(3, Math.floor(meshArr.length / 9000) * 3);
+      for (let i = 0; i + 2 < meshArr.length; i += step) {
+        const a = meshArr[i], b = meshArr[i + 1], c = meshArr[i + 2];
+        const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+        const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+        const nz = Math.abs(ux * vy - uy * vx);
+        const nl = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) || 1;
+        const zf = nz / nl;
+        if (zf > 0.15 && zf < 0.92) sloped++;
+        sampled++;
+      }
+      slopeFrac = sampled ? sloped / sampled : 0;
+    }
+    const nameHay2 = ((p && (p.objectName || '')) + ' ' + (p && p.fileName || '')).toLowerCase();
+    const displayPart = /(bobblehead|figure|vase|statue|toy|ornament|dragon|bust|mini|figurine)/.test(nameHay2);
+    const functionalPart = /(tool|case|bracket|mount|holder|box|insert|adapter|gear|hook|clamp|stand|tray|organizer|spool|jig|fixture)/.test(nameHay2);
+    const detailed = density > 800 || slopeFrac > 0.45 || displayPart;
     const speedRec = detailed || (lh && lh <= 0.12) || (maxDim && maxDim < 50) ? 'fine'
-      : (lh && lh >= 0.28) || maxDim > 150 ? 'fast' : 'standard';
+      : functionalPart || (lh && lh >= 0.28) || maxDim > 150 ? 'fast' : 'standard';
     qs.push({ id: 'speed', q: 'Speed?', type: 'choice', options: [
       { v: 'standard', label: 'Standard', rec: speedRec === 'standard' },
       { v: 'fast', label: 'Fast — functional part', rec: speedRec === 'fast' },
