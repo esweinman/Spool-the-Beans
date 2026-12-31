@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.21.0';
+  const APP_VERSION_FALLBACK = '1.22.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -577,10 +577,13 @@
     const geo = p && p.geo;
     const maxDim = geo ? Math.max(...geo.size) : 0;
     if (flags.some(f => f.id === 'overhang')) {
-      const rec = 'tree-standard';
+      const hayS = ((p && (p.objectName || '')) + ' ' + (p && p.fileName || '')).toLowerCase();
+      const dispS = /(bobblehead|figure|vase|statue|toy|ornament|dragon|bust|mini|figurine)/.test(hayS);
+      const slim = dispS || maxDim < 80;
+      const rec = slim ? 'tree-slim' : 'tree-standard';
       qs.push({ id: 'supports', q: 'Supports are needed. Which kind?', type: 'supports', options: [
-        { v: 'tree-standard', label: 'Tree — standard', sub: 'More stability', rec: rec === 'tree-standard' },
-        { v: 'tree-slim', label: 'Tree — slim', sub: 'Easier to break away' },
+        { v: 'tree-standard', label: 'Tree — standard', sub: slim ? 'More stability' : 'Large/heavy overhangs — standard holds', rec: rec === 'tree-standard' },
+        { v: 'tree-slim', label: 'Tree — slim', sub: slim ? 'Detailed/small part — slim breaks away cleaner' : 'Easier to break away', rec: rec === 'tree-slim' },
 ] });
     }
     if (flags.some(f => ['flat', 'tall', 'thin'].includes(f.id))) {
@@ -618,7 +621,7 @@
     const nameHay2 = ((p && (p.objectName || '')) + ' ' + (p && p.fileName || '')).toLowerCase();
     const displayPart = /(bobblehead|figure|vase|statue|toy|ornament|dragon|bust|mini|figurine)/.test(nameHay2);
     const functionalPart = /(tool|case|bracket|mount|holder|box|insert|adapter|gear|hook|clamp|stand|tray|organizer|spool|jig|fixture)/.test(nameHay2);
-    const detailed = density > 800 || slopeFrac > 0.45 || displayPart;
+    const detailed = density > 800 || (slopeFrac > 0.45 && density > 150) || displayPart;
     // Nozzle advice: only when a swap clearly pays off.
     flow.nozzleAdvice = '';
     flow.plateAdvice = '';
