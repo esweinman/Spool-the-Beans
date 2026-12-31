@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.9.20';
+  const APP_VERSION_FALLBACK = '1.9.21';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -188,7 +188,7 @@
   function setupCard(s) {
     return `<div class="card listitem" data-setup="${s.id}">
       <div class="flexbetween"><div style="font-weight:750">${esc(s.title)}</div>${outcomeTag(s)}</div>
-      <div class="muted small" style="margin-top:5px">${esc(s.date)} · ${esc(s.filamentSummary || '')}</div>
+      <div class="muted small" style="margin-top:5px">${esc(s.date)} · ${esc(s.fileName || '')} · ${esc(s.filamentSummary || '')}</div>
     </div>`;
   }
   function bindSetupCards() {
@@ -1071,7 +1071,7 @@
   function saveSetup() {
     if (flow.savedId) return flow.savedId;
     const setup = {
-      id: uid(), title: flow.title, printType: flow.answers.printType || '',
+      id: uid(), title: suggestedPresetName(), printType: flow.answers.printType || '',
       date: new Date().toISOString().slice(0, 10),
       fileName: flow.parsed ? flow.parsed.fileName : '',
       filamentSummary: flow.filamentSummary, answers: { ...flow.answers },
@@ -1149,7 +1149,7 @@
     if (!s) { screen = 'history'; return render(); }
     shell(`
       <h2>${esc(s.title)}</h2>
-      <p class="sub">${esc(s.date)} · ${esc(s.filamentSummary || '')}${s.fileName ? ' · ' + esc(s.fileName) : ''}</p>
+      <p class="sub">${esc(s.date)} · ${esc(s.fileName || '')} · ${esc(s.filamentSummary || '')}${s.fileName ? ' · ' + esc(s.fileName) : ''}</p>
       <div>${outcomeTag(s)}</div>
       ${s.warnings && s.warnings.length ? s.warnings.map(w => `<div class="card bad"><span class="tag bad">MAPPING WARNING</span><div class="small" style="margin-top:7px">${esc(w)}</div></div>`).join('') : ''}
       ${changesByTab(s.changes).map(g => `<div class="card"><span class="tag">${esc((caps().bambu ? g.tab : (GENERIC_GROUPS[g.tab] || g.tab)).toUpperCase())}</span>
