@@ -102,12 +102,50 @@
       }
       const items = [...mainText.matchAll(/<item objectid="(\d+)"[^>]*(?:transform="([^"]*)")?/g)]
         .map(i => ({ objectid: i[1], t: parseT(i[2]) }));
+      const msData = await zip.extract('Metadata/model_settings.config');
+      const subtype = {};
+      if (msData) {
+        const ms = dec.decode(msData);
+        for (const om of ms.matchAll(/<object id="(\d+)"[^>]*>([\s\S]*?)<\/object>/g))
+          for (const pm of om[2].matchAll(/<part id="(\d+)" subtype="([^"]*)"/g))
+            subtype[om[1] + ':' + pm[1]] = pm[2];
+      }
+      const paintCache = {};
+      const decodePaint = pc => {
+        if (!pc) return 0;
+        if (pc in paintCache) return paintCache[pc];
+        const nib = [...pc].reverse().map(ch => parseInt(ch, 16));
+        let pos = 0;
+        const read = () => {
+          const code = nib[pos++] || 0, split = code & 3, hi = code >> 2;
+          if (!split) {
+            if (hi < 3) return { [hi]: 1 };
+            const z = nib[pos++] || 0;
+            if (z <= 13) return { [3 + z]: 1 };
+            const lo = nib[pos++] || 0, hi2 = nib[pos++] || 0;
+            return { [17 + (lo | (hi2 << 4))]: 1 };
+          }
+          const out = {};
+          for (let i = 0; i < split + 1; i++) {
+            const child = read();
+            for (const k in child) out[k] = (out[k] || 0) + child[k] / (split + 1);
+          }
+          return out;
+        };
+        const dist = read();
+        let best = 0, bw = -1;
+        for (const k in dist) if (dist[k] > bw) { bw = dist[k]; best = +k; }
+        paintCache[pc] = Math.max(0, best - 1);
+        return paintCache[pc];
+      };
       const fileCache = {};
       const tris = [], colors = [];
       const MAX_TRIS = 320000;
       for (const item of items) {
         const comps = compMap[item.objectid] || [];
-        for (const comp of comps.slice(0, 1)) {
+        for (const comp of comps) {
+          const st = subtype[item.objectid + ':' + comp.objectid];
+          if (st && st !== 'normal_part') continue;
           if (!(comp.path in fileCache)) {
             const d = await zip.extract(comp.path);
             fileCache[comp.path] = d ? dec.decode(d) : '';
@@ -132,7 +170,7 @@
             if (cell && ((a[0]===b[0]&&a[1]===b[1]&&a[2]===b[2]) || (b[0]===c[0]&&b[1]===c[1]&&b[2]===c[2]) || (a[0]===c[0]&&a[1]===c[1]&&a[2]===c[2]))) continue;
             for (const v of [a, b, c]) tris.push(applyT(applyT(v, comp.t), item.t));
             const pc = tm[4] || '';
-            colors.push(pc.startsWith('0C') ? 2 : pc.startsWith('1C') ? 3 : pc.startsWith('8') ? 1 : 0);
+            colors.push(decodePaint(pc));
             if (colors.length >= MAX_TRIS) break;
           }
         }
