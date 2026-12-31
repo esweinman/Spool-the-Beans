@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.11.0';
+  const APP_VERSION_FALLBACK = '1.12.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1141,6 +1141,9 @@
             ${flow.slots.filter(sl => !sl.empty && (!flow.answers.filamentChoice ||
               sl.type.toUpperCase().includes(((state.filaments.find(f => f.name === flow.answers.filamentChoice) || {}).material || '').toUpperCase().split(' ')[0]))).map(sl =>
               `<option value="${esc(sl.label)}"${(flow.slotMap || [])[i] === sl.label ? ' selected' : ''}>${esc(sl.label)} — ${esc(sl.type)} ${esc(sl.colour)}</option>`).join('')}
+            <optgroup label="All your filaments">
+            ${state.filaments.map(fl => `<option value="fil:${esc(fl.name)}"${(flow.slotMap || [])[i] === 'fil:' + fl.name ? ' selected' : ''}>${esc(fl.name)}${fl.colourName ? ' — ' + esc(fl.colourName) : ''}</option>`).join('')}
+            </optgroup>
           </select>`).join('')}
         <div class="small muted" style="margin-top:6px">Pick which loaded slot each project color prints in.</div>
       </div>` : ''}
@@ -1171,8 +1174,12 @@
       flow.slotMap[+sel.dataset.slotpick] = sel.value;
       const pf = flow.projectFilaments.map((f, i) => {
         const sl = (flow.slots || []).find(x => x.label === flow.slotMap[i]);
-        return sl ? { ...f, type: sl.type, colour: sl.colour, nozzle: sl.external ? 'aux' : 'main' }
-          : { ...f, nozzle: 'main' };
+        if (sl) return { ...f, type: sl.type, colour: sl.colour, nozzle: sl.external ? 'aux' : 'main' };
+        if (String(flow.slotMap[i] || '').startsWith('fil:')) {
+          const fl = state.filaments.find(x => x.name === flow.slotMap[i].slice(4));
+          if (fl) return { ...f, type: fl.material, colour: fl.colour || f.colour, nozzle: 'main' };
+        }
+        return { ...f, nozzle: 'main' };
       });
       pf.forEach((f, i) => { if (flow.slotMap[i]) flow.projectFilaments[i].colour = f.colour; });
       flow.warnings = STBPrinter.mappingWarnings(pf, flow.slots || []);
