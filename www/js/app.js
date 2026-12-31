@@ -1,9 +1,11 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.6.6';
+  const APP_VERSION_FALLBACK = '1.6.8';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
+    { version: '1.6.8', date: '2026-12-31', notes: ['Settings: Filament types owned button (between Printer and Filament presets) with color preview swatches; list moved from Presets. Tap a filament to set its color.'] },
+    { version: '1.6.7', date: '2026-12-31', notes: ['3MF preview popup now rotates the actual plate mesh in its filament colors.'] },
     { version: '1.6.6', date: '2026-12-31', notes: ['3MF preview popup: colored model, drag to move, pinch to zoom.', 'STL preview: correct WebGL render, tap for drag-to-rotate popup.'] },
     { version: '1.6.5', date: '2026-12-31', notes: ['Tap the preview for a big 3D popup: drag to rotate, pinch to zoom, tap outside to close.', 'Settings: Printer, Filament presets, and Printer connection are buttons opening their own windows.'] },
     { version: '1.6.4', date: '2026-12-31', notes: ['Export process presets from the Presets page: tick which ones, each downloads as a Bambu Studio-importable .json.'] },
@@ -246,7 +248,7 @@
 
 
   // Correct STL render: WebGL, real depth buffer + face normals.
-  function renderSTL(cv, mesh, ax, ay, zoom) {
+  function renderSTL(cv, mesh, ax, ay, zoom, colors, palette) {
     const gl = cv.getContext('webgl', { antialias: true });
     if (!gl) return false;
     const dpr = window.devicePixelRatio || 1;
@@ -254,12 +256,12 @@
     if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
     gl.viewport(0, 0, cv.width, cv.height);
     if (!cv._stlProg) {
-      const vs = `attribute vec3 p; attribute vec3 n; uniform mat4 m; varying float l;
-        void main(){ gl_Position = m * vec4(p,1.0);
+      const vs = `attribute vec3 p; attribute vec3 n; attribute vec3 col; uniform mat4 m; varying float l; varying vec3 vc;
+        void main(){ gl_Position = m * vec4(p,1.0); vc = col;
           vec3 light = normalize(vec3(0.4,0.6,0.8));
           l = 0.35 + 0.65 * abs(dot(normalize(n), light)); }`;
-      const fs = `precision mediump float; varying float l;
-        void main(){ gl_FragColor = vec4(vec3(0.08,0.72,0.65) * l, 1.0); }`;
+      const fs = `precision mediump float; varying float l; varying vec3 vc;
+        void main(){ gl_FragColor = vec4(vc * l, 1.0); }`;
       const sh = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); return o; };
       const prog = gl.createProgram();
       gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs));
@@ -272,6 +274,10 @@
       const span = Math.max(mx[0]-mn[0], mx[1]-mn[1], mx[2]-mn[2]) || 1;
       const pos = new Float32Array(mesh.length * 3);
       const nor = new Float32Array(mesh.length * 3);
+      const colArr = new Float32Array(mesh.length * 3);
+      const hexRgb = hx => { const n = parseInt(String(hx || '#14b8a6').replace('#',''), 16);
+        return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
+      const pal = (palette && palette.length ? palette : ['#14b8a6']).map(hexRgb);
       for (let i = 0; i + 2 < mesh.length; i += 3) {
         const a = mesh[i], b = mesh[i+1], d = mesh[i+2];
         const ux = b[0]-a[0], uy = b[1]-a[1], uz = b[2]-a[2];
@@ -284,11 +290,13 @@
           pos[o+1] = (v[1]-c[1]) / span * 2;
           pos[o+2] = (v[2]-c[2]) / span * 2;
           nor[o] = nx; nor[o+1] = ny; nor[o+2] = nz;
+          const rgb = pal[Math.min(colors ? (colors[i/3] || 0) : 0, pal.length - 1)];
+          colArr[o] = rgb[0]; colArr[o+1] = rgb[1]; colArr[o+2] = rgb[2];
         }
       }
       const buf = data => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return b; };
-      cv._stlProg = prog; cv._stlPos = buf(pos); cv._stlNor = buf(nor);
+      cv._stlProg = prog; cv._stlPos = buf(pos); cv._stlNor = buf(nor); cv._stlCol = buf(colArr);
       cv._stlCount = mesh.length;
     }
     const prog = cv._stlProg;
@@ -299,7 +307,7 @@
     const bind = (name, buf) => { const loc = gl.getAttribLocation(prog, name);
       gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(loc);
       gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0); };
-    bind('p', cv._stlPos); bind('n', cv._stlNor);
+    bind('p', cv._stlPos); bind('n', cv._stlNor); bind('col', cv._stlCol);
     // MVP: rotate Z-up model: Rx(ax) after Rz(ay), aspect-correct, zoom
     const ca = Math.cos(ax), sa = Math.sin(ax), cb = Math.cos(ay), sb = Math.sin(ay);
     const aspect = w / h, s = 0.85 * zoom;
@@ -357,47 +365,61 @@
     cv.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(0.3, Math.min(5, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); draw(); }, { passive: false });
   }
 
-  // Tap preview -> big colored model popup. Drag to move, pinch to zoom,
-  // tap outside to close.
+  // Tap preview -> big popup: drag to rotate the plate mesh in its filament
+  // colors, pinch to zoom, tap outside to close.
   function open3DViewer() {
-    const plates = flow && flow.parsed && flow.parsed.plates;
+    const parsed = flow && flow.parsed;
+    const plates = parsed && parsed.plates;
     if (!plates || !plates.length) return;
     const idx = Math.min(flow.plateIdx || 0, plates.length - 1);
+    const pm = parsed.plateMeshes && parsed.plateMeshes[Math.min(idx, parsed.plateMeshes.length - 1)];
     const modal = document.createElement('div');
     modal.style.cssText = 'position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:14px;overflow:hidden';
     modal.innerHTML = `<div class="card" style="width:100%;max-width:640px;margin:0;background:#141a20">
       <span class="tag">PREVIEW</span>
-      <div id="viewerWrap" style="overflow:hidden;border-radius:12px;margin-top:10px;touch-action:none">
-        <img id="viewerImg" src="${plates[idx].img}" draggable="false" style="width:100%;display:block;transform-origin:center">
-      </div>
-      <div class="muted small" style="text-align:center;margin-top:8px">Drag to move \u00b7 pinch to zoom \u00b7 tap outside to close</div>
+      ${pm ? '<canvas id="viewerCanvas" style="width:100%;height:62vh;display:block;touch-action:none;margin-top:10px"></canvas>'
+           : `<div id="viewerWrap" style="overflow:hidden;border-radius:12px;margin-top:10px;touch-action:none">
+              <img id="viewerImg" src="${plates[idx].img}" draggable="false" style="width:100%;display:block;transform-origin:center"></div>`}
+      <div class="muted small" style="text-align:center;margin-top:8px">${pm ? 'Drag to rotate' : 'Drag to move'} \u00b7 pinch to zoom \u00b7 tap outside to close</div>
     </div>`;
     document.body.appendChild(modal);
     modal.onclick = e => { if (e.target === modal) modal.remove(); };
+    const palette = (parsed.settings && parsed.settings.filament_colour) || ['#14b8a6'];
+    let ax = 0.9, ay = 0.7, zoom = 1, tx = 0, ty = 0;
+    const cv = modal.querySelector('#viewerCanvas');
     const wrap = modal.querySelector('#viewerWrap');
     const img = modal.querySelector('#viewerImg');
-    let tx = 0, ty = 0, zoom = 1;
-    const apply = () => { img.style.transform = `translate(${tx}px,${ty}px) scale(${zoom})`; };
+    const target = cv || wrap;
+    const draw = () => {
+      if (cv) renderSTL(cv, pm.mesh, ax, ay, zoom, pm.colors, palette);
+      else if (img) img.style.transform = `translate(${tx}px,${ty}px) scale(${zoom})`;
+    };
+    draw();
     const pointers = new Map();
     let lastPinch = 0;
-    wrap.addEventListener('pointerdown', e => { pointers.set(e.pointerId, [e.clientX, e.clientY]); wrap.setPointerCapture(e.pointerId); });
-    wrap.addEventListener('pointermove', e => {
+    target.addEventListener('pointerdown', e => { pointers.set(e.pointerId, [e.clientX, e.clientY]); target.setPointerCapture(e.pointerId); });
+    target.addEventListener('pointermove', e => {
       if (!pointers.has(e.pointerId)) return;
       const prev = pointers.get(e.pointerId);
       pointers.set(e.pointerId, [e.clientX, e.clientY]);
-      if (pointers.size === 1) { tx += e.clientX - prev[0]; ty += e.clientY - prev[1]; }
-      else if (pointers.size === 2) {
+      if (pointers.size === 1) {
+        if (cv) {
+          ay += (e.clientX - prev[0]) * 0.01;
+          ax += (e.clientY - prev[1]) * 0.01;
+          ax = Math.max(-Math.PI, Math.min(Math.PI, ax));
+        } else { tx += e.clientX - prev[0]; ty += e.clientY - prev[1]; }
+      } else if (pointers.size === 2) {
         const [a, b] = [...pointers.values()];
         const d = Math.hypot(a[0]-b[0], a[1]-b[1]);
-        if (lastPinch) zoom = Math.max(1, Math.min(5, zoom * d / lastPinch));
+        if (lastPinch) zoom = Math.max(0.3, Math.min(5, zoom * d / lastPinch));
         lastPinch = d;
       }
-      apply();
+      draw();
     });
     const end = e => { pointers.delete(e.pointerId); lastPinch = 0; };
-    wrap.addEventListener('pointerup', end);
-    wrap.addEventListener('pointercancel', end);
-    wrap.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(1, Math.min(5, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); apply(); }, { passive: false });
+    target.addEventListener('pointerup', end);
+    target.addEventListener('pointercancel', end);
+    target.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(0.3, Math.min(5, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); draw(); }, { passive: false });
   }
 
   function renderMismatch() {
@@ -1042,17 +1064,8 @@
       <button class="btn" id="importPreset">Import preset file (.json)</button>
       <button class="btn" id="exportProcess">Export process presets</button>
       <div id="exportArea"></div>
-      <h2>Filament types</h2>
-      <div class="card">
-        ${state.filaments.map(f => `
-        <div class="listitem" data-filament="${f.id}" style="padding:12px 0;border-top:1px solid var(--border)">
-          <div class="flexbetween"><div style="font-weight:700">${esc(f.name)}</div><span class="muted small">${esc(f.material)}</span></div>
-        </div>`).join('')}
-      </div>
-      <button class="btn" id="addFilament">Add filament type</button>
     `);
     $app.querySelectorAll('[data-preset]').forEach(c => c.onclick = () => { editingPresetId = c.dataset.preset; screen = 'presetEdit'; render(); });
-    $app.querySelectorAll('[data-filament]').forEach(c => c.onclick = () => { editingFilamentId = c.dataset.filament; screen = 'filamentEdit'; render(); });
     document.getElementById('addPreset').onclick = () => {
       const p = { id: uid(), name: '', kind: 'filament', filament: '', printer: state.settings.printerModel,
         date: new Date().toISOString().slice(0, 10), status: 'ongoing', flowRatio: '', kFactor: '', notes: '', changes: [], linkedSetups: [] };
@@ -1098,11 +1111,6 @@
         });
         toast('Exporting ' + ids.length + ' preset(s)');
       };
-    };
-    document.getElementById('addFilament').onclick = () => {
-      const f = { id: uid(), name: '', material: 'PLA' };
-      state.filaments.push(f); save();
-      editingFilamentId = f.id; screen = 'filamentEdit'; render();
     };
   }
 
@@ -1187,11 +1195,12 @@
 
   function renderFilamentEdit() {
     const f = state.filaments.find(x => x.id === editingFilamentId);
-    if (!f) { screen = 'presets'; return render(); }
+    if (!f) { screen = 'filamentTypes'; return render(); }
     shell(`
       <h2>Filament type</h2>
       <label class="f">Name</label><input type="text" id="fName" value="${esc(f.name)}">
       <label class="f">Material</label><input type="text" id="fMaterial" value="${esc(f.material)}">
+      <label class="f">Color</label><input type="color" id="fColor" value="${esc(f.color || '#3a4652')}" style="width:100%;height:52px;background:none;border:1px solid var(--border);border-radius:14px;padding:6px">
       <button class="btn primary" id="saveFilament">Save</button>
       <button class="btn" id="deleteFilament">Delete</button>
       <button class="btn" id="backPresets">Back</button>
@@ -1199,13 +1208,14 @@
     document.getElementById('saveFilament').onclick = () => {
       f.name = document.getElementById('fName').value.trim();
       f.material = document.getElementById('fMaterial').value.trim();
-      save(); screen = 'presets'; render();
+      f.color = document.getElementById('fColor').value;
+      save(); screen = 'filamentTypes'; render();
     };
     document.getElementById('deleteFilament').onclick = () => {
       state.filaments = state.filaments.filter(x => x.id !== f.id);
-      save(); screen = 'presets'; render();
+      save(); screen = 'filamentTypes'; render();
     };
-    document.getElementById('backPresets').onclick = () => { screen = 'presets'; render(); };
+    document.getElementById('backPresets').onclick = () => { screen = 'filamentTypes'; render(); };
   }
 
 
@@ -1335,6 +1345,7 @@
     shell(`
       <h2>Settings</h2>
       ${settingsButton('goPrinter', 'Printer')}
+      ${settingsButton('goFilamentTypes', 'Filament types owned')}
       ${settingsButton('goFilamentPresets', 'Filament presets')}
       ${caps().bambu && caps().ams ? settingsButton('goConnection', 'Printer connection') : ''}
       <h2>App</h2>
@@ -1352,6 +1363,7 @@
       </div>
     `);
     document.getElementById('goPrinter').onclick = () => { screen = 'printerEdit'; render(); };
+    document.getElementById('goFilamentTypes').onclick = () => { screen = 'filamentTypes'; render(); };
     document.getElementById('goFilamentPresets').onclick = () => { screen = 'filamentPresets'; render(); };
     const gc = document.getElementById('goConnection');
     if (gc) gc.onclick = () => { screen = 'connection'; render(); };
@@ -1362,6 +1374,30 @@
       body.style.display = open ? 'block' : 'none';
       document.getElementById('changelogChevron').textContent = open ? '\u25be' : '\u25b8';
     };
+  }
+
+
+  function renderFilamentTypes() {
+    shell(`
+      <h2>Filament types owned</h2>
+      <div class="card">
+        ${state.filaments.map(f => `
+        <div class="listitem" data-filament="${f.id}" style="padding:12px 0;border-top:1px solid var(--border);display:flex;align-items:center;gap:14px">
+          <span style="width:18px;height:18px;border-radius:5px;flex:none;background:${esc(f.color || '#3a4652')};border:1px solid rgba(255,255,255,.25)"></span>
+          <span style="flex:1;font-weight:700">${esc(f.name)}</span>
+          <span class="muted small">${esc(f.material)}</span>
+        </div>`).join('')}
+      </div>
+      <button class="btn primary" id="addFilament">Add filament type</button>
+      <button class="btn" id="backSettings">Back</button>
+    `);
+    $app.querySelectorAll('[data-filament]').forEach(c => c.onclick = () => { editingFilamentId = c.dataset.filament; screen = 'filamentEdit'; render(); });
+    document.getElementById('addFilament').onclick = () => {
+      const f = { id: uid(), name: '', material: 'PLA', color: '#14b8a6' };
+      state.filaments.push(f); save();
+      editingFilamentId = f.id; screen = 'filamentEdit'; render();
+    };
+    document.getElementById('backSettings').onclick = () => { screen = 'settings'; render(); };
   }
 
   function renderFilamentPresets() {
@@ -1562,6 +1598,7 @@
     else if (screen === 'printerEdit') renderPrinterEdit();
     else if (screen === 'settings') renderSettings();
     else if (screen === 'filamentPresets') renderFilamentPresets();
+    else if (screen === 'filamentTypes') renderFilamentTypes();
     else if (screen === 'connection') renderConnection();
     window.scrollTo(0, 0);
   }

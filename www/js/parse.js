@@ -81,29 +81,36 @@
       const obj = text.match(/<object[^>]*name="([^"]*)"/);
       if (obj) out.objectName = obj[1];
     }
-    // Geometry from the first object model file (sampled).
-    const modelName = zip.names.find(n => /^3D\/Objects\/.*\.model$/i.test(n)) || zip.names.find(n => /3D\/3dmodel\.model$/i.test(n));
-    if (modelName) {
+    // Geometry: every object model file = one plate, full mesh + paint color.
+    const modelNames = zip.names.filter(n => /^3D\/Objects\/.*\.model$/i.test(n))
+      .sort((a, b) => (parseInt(a.match(/(\d+)\.model$/i)[1]) || 0) - (parseInt(b.match(/(\d+)\.model$/i)[1]) || 0));
+    const fallback = zip.names.find(n => /3D\/3dmodel\.model$/i.test(n));
+    const names = modelNames.length ? modelNames : (fallback ? [fallback] : []);
+    out.plateMeshes = [];
+    for (const modelName of names) {
       const data = await zip.extract(modelName);
-      if (data && data.length < 80 * 1024 * 1024) {
-        const text = dec.decode(data);
-        const verts = [];
-        const vre = /<vertex x="([-\d.eE+]+)" y="([-\d.eE+]+)" z="([-\d.eE+]+)"/g;
-        let m;
-        while ((m = vre.exec(text)) && verts.length < 400000) verts.push([+m[1], +m[2], +m[3]]);
-        const tris = [];
-        const tre = /<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"/g;
-        let count = 0;
-        while ((m = tre.exec(text))) {
-          count++;
-          if (count % 3 !== 0 && tris.length > 60000) continue; // sample big meshes
-          const a = verts[+m[1]], b = verts[+m[2]], c = verts[+m[3]];
-          if (a && b && c) tris.push(a, b, c);
-          if (tris.length > 180000) break;
+      if (!data || data.length >= 80 * 1024 * 1024) continue;
+      const text = dec.decode(data);
+      const verts = [];
+      const vre = /<vertex x="([-\d.eE+]+)" y="([-\d.eE+]+)" z="([-\d.eE+]+)"/g;
+      let m;
+      while ((m = vre.exec(text)) && verts.length < 900000) verts.push([+m[1], +m[2], +m[3]]);
+      const tris = [], colors = [];
+      const tre = /<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"(?:[^>]*paint_color="([^"]*)")?/g;
+      while ((m = tre.exec(text))) {
+        const a = verts[+m[1]], b = verts[+m[2]], c = verts[+m[3]];
+        if (a && b && c) {
+          tris.push(a, b, c);
+          const pc = m[4] || '';
+          colors.push(pc === '8' || (pc.length > 1 && /[8A]/.test(pc)) ? 1 : 0);
         }
-        out.geo = analyzeTriangles(tris);
-        out.mesh = tris;
+        if (tris.length > 750000) break;
       }
+      if (tris.length) out.plateMeshes.push({ mesh: tris, colors });
+    }
+    if (out.plateMeshes.length) {
+      out.mesh = out.plateMeshes[0].mesh;
+      out.geo = analyzeTriangles(out.mesh);
     }
     return out;
   }
