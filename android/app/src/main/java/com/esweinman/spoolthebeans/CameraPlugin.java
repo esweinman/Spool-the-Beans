@@ -115,6 +115,10 @@ public class CameraPlugin extends Plugin {
     }
 
     private ServerSocket relayServer;
+    private String relayUserInfo = "";
+    private String digestRealm, digestNonce;
+    private volatile String lastRequest;
+    private OutputStream relaySout;
     private volatile boolean relayRun;
 
     private String startRelay(String url) {
@@ -135,7 +139,8 @@ public class CameraPlugin extends Plugin {
                     } catch (IOException e) { break; }
                 }
             }).start();
-            return "rtsp://" + userInfo + "127.0.0.1:" + localPort + path;
+            relayUserInfo = userInfo;
+            return "rtsp://127.0.0.1:" + localPort + path;
         } catch (Exception e) {
             return url;
         }
@@ -149,6 +154,7 @@ public class CameraPlugin extends Plugin {
             OutputStream cout = client.getOutputStream();
             InputStream sin = new BufferedInputStream(server.getInputStream());
             OutputStream sout = server.getOutputStream();
+            relaySout = sout;
             // client -> server, rewriting local URI to printer URI in request line
             final InputStream cinB = new BufferedInputStream(cin);
             new Thread(() -> {
@@ -158,6 +164,9 @@ public class CameraPlugin extends Plugin {
                         if (req == null) break;
                         req = req.replace("rtsp://127.0.0.1:" + localPort,
                                           "rtsps://" + host + ":" + port);
+                        lastRequest = req;
+                        if (digestNonce != null && !req.contains("Authorization:"))
+                            req = addDigest(req);
                         sout.write(req.getBytes("UTF-8")); sout.flush();
                     }
                 } catch (IOException ignored) {}
@@ -166,6 +175,17 @@ public class CameraPlugin extends Plugin {
             while (true) {
                 String headers = readHeaders(sin);
                 if (headers == null) break;
+                if (headers.contains(" 401") && lastRequest != null) {
+                    java.util.regex.Matcher m = java.util.regex.Pattern
+                        .compile("realm=\"([^\"]*)\".*nonce=\"([^\"]*)\"", java.util.regex.Pattern.DOTALL)
+                        .matcher(headers);
+                    if (m.find()) {
+                        digestRealm = m.group(1); digestNonce = m.group(2);
+                        String retry = addDigest(lastRequest);
+                        relaySout.write(retry.getBytes("UTF-8")); relaySout.flush();
+                        continue;
+                    }
+                }
                 int len = 0;
                 for (String line : headers.split("\r\n")) {
                     if (line.toLowerCase().startsWith("content-length:"))
@@ -202,6 +222,32 @@ public class CameraPlugin extends Plugin {
                 }
             }
         } catch (Exception ignored) {}
+    }
+
+    private String addDigest(String req) {
+        try {
+            String[] parts = req.split(" ");
+            String method = parts[0], uri = parts[1];
+            String user = relayUserInfo, pass = "";
+            if (user.endsWith("@")) user = user.substring(0, user.length() - 1);
+            int colon = user.indexOf(':');
+            if (colon >= 0) { pass = user.substring(colon + 1); user = user.substring(0, colon); }
+            String ha1 = md5(user + ":" + digestRealm + ":" + pass);
+            String ha2 = md5(method + ":" + uri);
+            String response = md5(ha1 + ":" + digestNonce + ":" + ha2);
+            String auth = "Authorization: Digest username=\"" + user + "\", realm=\""
+                + digestRealm + "\", nonce=\"" + digestNonce + "\", uri=\"" + uri
+                + "\", response=\"" + response + "\"\r\n";
+            return req.replace("\r\n\r\n", "\r\n" + auth + "\r\n");
+        } catch (Exception e) { return req; }
+    }
+
+    private String md5(String input) throws Exception {
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("MD5");
+        byte[] digest = md.digest(input.getBytes("UTF-8"));
+        StringBuilder sb = new StringBuilder();
+        for (byte b : digest) sb.append(String.format("%02x", b));
+        return sb.toString();
     }
 
     private String readHeaders(InputStream in) throws IOException {
