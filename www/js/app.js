@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '3.1.0';
+  const APP_VERSION_FALLBACK = '3.1.1';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -783,11 +783,16 @@
     if (flags.some(f => f.id === 'overhang')) {
       const hayS = ((p && (p.objectName || '')) + ' ' + (p && p.fileName || '')).toLowerCase();
       const dispS = /(bobblehead|figure|vase|statue|toy|ornament|dragon|bust|mini|figurine)/.test(hayS);
-      const slim = dispS || maxDim < 80;
+      const geoS = (p && p.geometry) || {};
+      const footS = Math.min(geoS.size ? geoS.size[0] : 0, geoS.size ? geoS.size[1] : 0);
+      const heightS = geoS.size ? geoS.size[2] : 0;
+      const stableFlat = footS > heightS * 2;
+      const supportRisk = (geoS.overhangMaxZ || 0) > 60 && (geoS.overhangArea || 0) > 3000;
+      const slim = dispS || maxDim < 80 || stableFlat || !supportRisk;
       const rec = slim ? 'tree-slim' : 'tree-standard';
       qs.push({ id: 'supports', q: 'Supports are needed. Which kind?', type: 'supports', options: [
-        { v: 'tree-standard', label: 'Tree — standard', sub: slim ? 'More stability' : 'Large/heavy overhangs — standard holds', rec: rec === 'tree-standard' },
-        { v: 'tree-slim', label: 'Tree — slim', sub: slim ? 'Detailed/small part — slim breaks away cleaner' : 'Easier to break away', rec: rec === 'tree-slim' },
+        { v: 'tree-standard', label: 'Tree — standard', sub: slim ? 'More stability' : 'Tall/large overhang — standard holds', rec: rec === 'tree-standard' },
+        { v: 'tree-slim', label: 'Tree — slim', sub: slim ? 'Stable part, small overhang — slim breaks away cleaner' : 'Easier to break away', rec: rec === 'tree-slim' },
 ] });
     }
     return qs;
@@ -847,7 +852,7 @@
         <select id="qIface"><option value="">None — same as model</option>
         ${ifaceOptions.map(f => `<option value="${esc(f.name)}">${esc(f.name)}${f.material !== projType && f.cal && !ifaceOptions.some(x => x.material !== projType && x.cal && ifaceOptions.indexOf(x) < ifaceOptions.indexOf(f)) ? ' — RECOMMENDED' : ''}</option>`).join('')}</select>
         <div class="small muted" style="margin-top:6px">Different material than the model = supports break away cleanly.</div>
-        <button class="btn primary" id="supNext" disabled>Next</button>`;
+        <button class="btn primary" id="supNext">Next</button>`;
     } else if (q.type === 'choice') {
       body += q.options.map(o => `<button class="opt" data-v="${esc(o.v)}">${esc(o.label)}${o.rec ? ' <span style="background:#f5c518;color:#111;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;vertical-align:2px">RECOMMENDED</span>' : ''}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('');
     } else if (q.type === 'text') {
@@ -909,11 +914,11 @@
       if (!second) second = state.filaments.find(f => f.name !== recName && f.material !== recMat)
         || state.filaments.find(f => f.name !== recName);
       const rest = state.filaments;
-      const recPreset = state.presets.find(x => x.kind === 'filament' && /calibrated/i.test(x.name) &&
+      const recCands = state.presets.filter(x => x.kind === 'filament' && /calibrated/i.test(x.name) &&
         x.name.toLowerCase().startsWith(recName.split(' ')[0].toLowerCase()));
+      const recPreset = recCands.find(x => !/(silk|marble|matte|glow|wood|cf)/i.test(x.name)) || recCands[0];
       body += `<button class="opt" data-fil="${esc(recName)}" data-preset="${esc(recPreset ? recPreset.name : '')}">${esc(recPreset ? recPreset.name : recName)} <span style="background:#f5c518;color:#111;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;vertical-align:2px">RECOMMENDED</span><small>${esc(recWhy)}</small></button>`;
-      const secondPreset = second && state.presets.find(x => x.kind === 'filament' && /calibrated/i.test(x.name) &&
-        x.name.toLowerCase().startsWith(second.name.split(' ')[0].toLowerCase()));
+      const secondPreset = secondCal || null;
       if (second) body += `<button class="opt" data-fil="${esc(second.name)}" data-preset="${esc(secondPreset ? secondPreset.name : '')}">${esc(secondPreset ? secondPreset.name : second.name)}<small>Fine second choice</small></button>`;
       const calNames = state.presets.filter(x => x.kind === 'filament' && /calibrated/i.test(x.name)).map(x => x.name);
       const calFils = rest.filter(f => calNames.some(cn => cn.toLowerCase().startsWith(f.name.split(' ')[0].toLowerCase())));
@@ -984,7 +989,7 @@
       }
       flow.qi++; render();
     });
-    let supChoice = flow.answers.supports || null;
+    let supChoice = flow.answers.supports || ((q.options||[]).find(o=>o.rec)||{}).v || 'tree-slim';
     $app.querySelectorAll('[data-sup]').forEach(b => b.onclick = () => {
       supChoice = b.dataset.sup;
       $app.querySelectorAll('[data-sup]').forEach(x => { const on = x === b; x.style.outline = on ? '3px solid var(--accent)' : ''; x.style.boxShadow = on ? '0 0 0 3px var(--accent)' : ''; x.style.background = on ? 'rgba(20,184,166,.18)' : ''; });

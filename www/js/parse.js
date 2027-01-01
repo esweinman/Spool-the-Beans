@@ -11,7 +11,7 @@
       if (v[i] > max[i]) max[i] = v[i];
     }
     const size = max.map((m, i) => +(m - min[i]).toFixed(1));
-    let overhang = 0, faces = 0;
+    let overhang = 0, faces = 0, overhangArea = 0, overhangMaxZ = 0;
     for (let i = 0; i + 2 < tris.length; i += 3) {
       const [a, b, c] = [tris[i], tris[i + 1], tris[i + 2]];
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
@@ -23,9 +23,9 @@
       faces++;
       const zc = (a[2] + b[2] + c[2]) / 3;
       // Downward-facing (>~55° from vertical) and not sitting on the plate.
-      if (nz < -0.57 && zc - min[2] > 0.6) overhang++;
+      if (nz < -0.57 && zc - min[2] > 0.6) { overhang++; overhangArea += len / 2; if (zc - min[2] > overhangMaxZ) overhangMaxZ = zc - min[2]; }
     }
-    return { size, min, max, overhangRatio: faces ? overhang / faces : 0, sampledFaces: faces };
+    return { size, min, max, overhangRatio: faces ? overhang / faces : 0, sampledFaces: faces, overhangArea: Math.round(overhangArea), overhangMaxZ: Math.round(overhangMaxZ) };
   }
 
   function geometryFlags(geo, buildVolume) {
