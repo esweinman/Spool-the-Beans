@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '3.0.7';
+  const APP_VERSION_FALLBACK = '3.0.8';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -430,7 +430,7 @@
     if (!mesh || !mesh.length) return;
     const modal = document.createElement('div');
     modal.style.cssText = 'position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:14px';
-    modal.innerHTML = `<div class="card" style="width:100%;max-width:560px;margin:0;background:#141a20">
+    modal.innerHTML = `<div class="card" style="width:100%;max-width:560px;margin:0;background:#141a20;box-sizing:border-box;overflow:hidden">
       <span class="tag">3D PREVIEW</span>
       <canvas id="stlCanvas" style="width:100%;height:54vh;display:block;touch-action:none;margin-top:10px"></canvas>
       <div class="muted small" style="text-align:center;margin-top:8px">Drag to rotate \u00b7 pinch to zoom \u00b7 tap outside to close</div>
@@ -506,7 +506,7 @@
     if (objs.length > 1) pm = objs[0];
     const modal = document.createElement('div');
     modal.style.cssText = 'position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:14px;overflow:hidden';
-    modal.innerHTML = `<div class="card" style="width:100%;max-width:560px;margin:0;background:#141a20">
+    modal.innerHTML = `<div class="card" style="width:100%;max-width:560px;margin:0;background:#141a20;box-sizing:border-box;overflow:hidden">
       <span class="tag">PREVIEW</span>
       ${objs.length > 1 ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${objs.map((o, i) =>
         `<button class="btn" data-obj="${i}" style="flex:1;padding:10px">${esc(o.name)}</button>`).join('')}</div>` : ''}
@@ -582,6 +582,13 @@
     if (ob) ob.onclick = () => { ax = 0.9; ay = 0.7; zoom = 1; draw(); };
     const pb = modal.querySelector('#projBtn');
     if (pb) pb.onclick = () => { const o = window.STBViewer && window.STBViewer.toggleProjection(cv); pb.textContent = o ? 'ORTHOGRAPHIC' : 'PERSPECTIVE'; draw(); };
+    const sb2 = modal.querySelector('#sliceBtn');
+    if (sb2) sb2.onclick = () => { const out = modal.querySelector('#sliceOut'); if (!out) return;
+      const pm2 = flow.parsed.plateMeshes && flow.parsed.plateMeshes[flow.plateIdx || 0];
+      const mesh2 = pm2 ? pm2.mesh : flow.parsed.mesh;
+      const lh = parseFloat(flow.parsed.settings && flow.parsed.settings.layer_height) || 0.2;
+      const r = window.STBSlicer && STBSlicer.slice(mesh2, { layerHeight: lh });
+      out.innerHTML = r ? '<div class="card" style="margin-top:8px"><span class="tag">SLICED</span><div class="small" style="margin-top:7px">' + r.layers + ' layers · ~' + Math.floor(r.minutes/60) + 'h ' + (r.minutes%60) + 'm · ' + r.grams + 'g filament</div></div>' : '<div class="card" style="margin-top:8px">No mesh to slice.</div>'; };
     modal.querySelectorAll('[data-obj]').forEach(b => b.onclick = () => {
       pm = objs[+b.dataset.obj]; ax = 0.9; ay = 0.7; zoom = 1; draw();
     });
@@ -864,8 +871,9 @@
       const byMat = m => state.filaments.find(f => f.material === m);
       // Calibrated preset for a material beats any other filament of that material.
       const calFor = m => {
-        const preset = state.presets.find(x => x.kind === 'filament' &&
+        const cands = state.presets.filter(x => x.kind === 'filament' &&
           /calibrated/i.test(x.name) && x.name.toUpperCase().includes(m));
+        const preset = cands.find(x => !/(silk|marble|matte|glow|wood|cf)/i.test(x.name)) || cands[0];
         if (!preset) return null;
         const base = preset.name.replace(/\s*@.*$/, '').replace(/\s*-\s*calibrated.*$/i, '').trim();
         const fil = state.filaments.find(f => f.name.toLowerCase() === base.toLowerCase())
@@ -1400,14 +1408,14 @@
   }
   function matchState() {
     const name = suggestedPresetName();
-    const preset = fuzzyPreset(state.presets, name, 'name');
+    const preset = fuzzyPreset(state.presets.filter(x => x.kind !== 'filament'), name, 'name');
     return { name: preset ? preset.name : name,
       preset,
       hist: fuzzyPreset(state.history, name, 'presetName') || fuzzyPreset(state.history, name, 'title') };
   }
   function presetCardHtml() {
     const name = suggestedPresetName();
-    const match = fuzzyPreset(state.presets, name, 'name');
+    const match = fuzzyPreset(state.presets.filter(x => x.kind !== 'filament'), name, 'name');
     if (!match) {
       const hist = fuzzyPreset(state.history, name, 'presetName') || fuzzyPreset(state.history, name, 'title');
       if (hist) {
