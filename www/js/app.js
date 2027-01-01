@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.41.0';
+  const APP_VERSION_FALLBACK = '1.42.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -180,7 +180,7 @@
       if (!last || screen !== 'home') return;
       const b = document.createElement('button');
       b.className = 'btn'; b.textContent = 'Use last file: ' + last.name;
-      b.onclick = () => handleFiles([new File([last.blob], last.name)]);
+      b.onclick = () => handleFiles([new File([last.buf || last.blob], last.name)]);
       document.getElementById('uploadCard').after(b);
     });
     bindSetupCards();
@@ -232,11 +232,11 @@
     r.onupgradeneeded = () => r.result.createObjectStore('files');
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   }); }
-  async function saveLastFile(file) {
+  async function saveLastFile(file, buf) {
     try { const db = await idb();
       db.transaction('files', 'readwrite').objectStore('files')
-        .put({ name: file.name, blob: file }, 'last');
-    } catch (e) {}
+        .put({ name: file.name, buf: buf || await file.arrayBuffer() }, 'last');
+    } catch (e) { toast('Could not save last file: ' + e.message); }
   }
   async function loadLastFile() {
     try { const db = await idb();
@@ -257,7 +257,7 @@
         parsedList.push(isZip ? await STBParse.parse3MF(buf, file.name) : STBParse.parseSTL(buf, file.name));
       }
       if (!parsedList.length) return;
-      saveLastFile(files[0]);
+      saveLastFile(files[0], await files[0].arrayBuffer());
       startFlow(parsedList[0], parsedList);
     } catch (e) {
       toast('Could not read that file: ' + e.message);
