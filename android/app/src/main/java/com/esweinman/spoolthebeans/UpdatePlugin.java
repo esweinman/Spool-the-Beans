@@ -36,6 +36,8 @@ import java.net.URL;
 public class UpdatePlugin extends Plugin {
 
     private OutputStream saveStream;
+    private android.net.Uri saveUri;
+    private String saveName;
 
     @PluginMethod
     public void saveFileStart(PluginCall call) {
@@ -48,6 +50,7 @@ public class UpdatePlugin extends Plugin {
             Uri uri = getContext().getContentResolver().insert(
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
             if (uri == null) { call.reject("Could not create file in Downloads"); return; }
+            saveUri = uri; saveName = name;
             saveStream = getContext().getContentResolver().openOutputStream(uri);
             call.resolve();
         } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
@@ -63,7 +66,9 @@ public class UpdatePlugin extends Plugin {
 
     @PluginMethod
     public void saveFileEnd(PluginCall call) {
-        try { if (saveStream != null) saveStream.close(); saveStream = null; call.resolve(); }
+        try { if (saveStream != null) saveStream.close(); saveStream = null;
+            if (saveUri != null) UpdateNotifier.showDownload(getContext(), saveName, saveUri);
+            call.resolve(); }
         catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
     }
 

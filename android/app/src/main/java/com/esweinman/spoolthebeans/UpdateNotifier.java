@@ -36,6 +36,27 @@ public class UpdateNotifier {
         nm.notify(ID, b.build());
     }
 
+    public static void showDownload(Context ctx, String name, android.net.Uri uri) {
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel ch = new NotificationChannel("downloads", "Downloads", NotificationManager.IMPORTANCE_HIGH);
+            nm.createNotificationChannel(ch);
+        }
+        Intent open = new Intent(Intent.ACTION_VIEW);
+        open.setDataAndType(uri, "application/zip");
+        open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        PendingIntent pi = PendingIntent.getActivity(ctx, 7, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, "downloads")
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle("Download complete")
+                .setContentText(name + " \u2014 Downloads/stb_3mf. Tap to open.")
+                .setContentIntent(pi)
+                .setAutoCancel(true);
+        nm.notify(1003, b.build());
+    }
+
     public static void clear(Context ctx) {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.cancel(ID);

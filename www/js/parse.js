@@ -247,6 +247,12 @@
     s.printable_area = ['0x0', `${printer.buildVolume.x}x0`, `${printer.buildVolume.x}x${printer.buildVolume.y}`, `0x${printer.buildVolume.y}`];
     s.printable_height = String(printer.buildVolume.z);
     if (overrides) for (const k in overrides) s[k] = overrides[k];
+    s.print_settings_id = (s.print_settings_id || '').replace(/@BBL \w+/, '@BBL ' + printer.model.replace('Bambu Lab ', ''));
+    if (Array.isArray(s.filament_settings_id)) {
+      const n = s.filament_settings_id.length;
+      for (const k in s) if (Array.isArray(s[k]) && s[k].length > n && /filament|nozzle|plate_temp|retraction|flow_ratio|density|colour|color/i.test(k))
+        s[k] = s[k].slice(0, n);
+    }
     const enc = new TextEncoder();
     const files = [];
     for (const name of parsed.zip.names) {
