@@ -182,7 +182,7 @@
           objectMeshes.push({ name: objNames[item.objectid] || ('Object ' + (objectMeshes.length + 1)),
             mesh: tris.slice(itemStart * 3), colors: colors.slice(itemStart) });
       }
-      if (tris.length) out.plateMeshes.push({ mesh: previewTris, colors: previewColors });
+      if (tris.length) out.plateMeshes.push({ mesh: tris, colors });
       out.objectMeshes = objectMeshes;
     } catch (e) { out.plateMeshes = []; }
     if (out.plateMeshes.length) {
