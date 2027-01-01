@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.32.0';
+  const APP_VERSION_FALLBACK = '1.33.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -320,6 +320,7 @@
 
   // Correct STL render: WebGL, real depth buffer + face normals.
   function renderSTL(cv, mesh, ax, ay, zoom, colors, palette) {
+    if (window.STBViewer) return window.STBViewer.render(cv, mesh, ax, ay, zoom, colors, palette);
     const gl = cv.getContext('webgl', { antialias: true });
     if (!gl) return false;
     const dpr = window.devicePixelRatio || 1;
@@ -1261,12 +1262,13 @@
     document.getElementById('saveBtn').onclick = async () => {
       // Save updated 3MF with changes baked in
       try {
-        const KEY = { 'Layer height':'layer_height','Ironing':'ironing_type','Sparse infill density':'sparse_infill_density','Sparse infill pattern':'sparse_infill_pattern','Top shell layers':'top_shell_layers','Bottom shell layers':'bottom_shell_layers','Outer wall speed':'outer_wall_speed','Initial layer speed':'initial_layer_speed','Enable support':'enable_support','Support type':'support_type','Brim type':'brim_type' };
+        const KEY = { 'Layer height':'layer_height','Ironing':'ironing_type','Sparse infill density':'sparse_infill_density','Sparse infill pattern':'sparse_infill_pattern','Top shell layers':'top_shell_layers','Bottom shell layers':'bottom_shell_layers','Outer wall speed':'outer_wall_speed','Initial layer speed':'initial_layer_speed','Enable support':'enable_support','Support type':'support_type','Support style':'support_style','Tree branch diameter':'tree_support_branch_diameter','Tree tip diameter':'tree_support_tip_diameter','Tree branch distance':'tree_support_branch_distance','Top Z distance':'support_top_z_distance','Bottom Z distance':'support_bottom_z_distance','Top interface layers':'support_top_interface_layers','Support/object XY distance':'support_object_xy_distance','Brim type':'brim_type' };
         const ov = {};
         for (const c of flow.changes) if (KEY[c.setting]) ov[KEY[c.setting]] = c.setting === 'Ironing' ? (c.to === 'no' ? 'no ironing' : c.to) : String(c.to);
         const conv = await STBParse.convert3MF(flow.parsed, printer(), ov);
-        if (conv.ok) await downloadBlob(conv.blob, flow.parsed.fileName.replace(/\.3mf$/i, '') + '-updated.3mf');
-      } catch (e) {}
+        if (conv.ok) { await downloadBlob(conv.blob, flow.parsed.fileName.replace(/\.3mf$/i, '') + '-updated.3mf'); toast('Updated 3MF downloaded'); }
+        else toast('Updated 3MF failed: ' + (conv.reason || 'unknown'));
+      } catch (e) { toast('Updated 3MF failed: ' + e.message); }
       if (flow.savedId) return;
       const m = matchState();
       if (m.preset) { toast('Already a preset: ' + m.name); return; }
