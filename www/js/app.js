@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '3.1.2';
+  const APP_VERSION_FALLBACK = '3.1.3';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1033,7 +1033,7 @@
     $app.querySelectorAll('[data-filpick]').forEach(b => b.onclick = () => {
       flow.answers.filamentChoice = b.dataset.filpick; flow.updateName = null;
       flow.answers.filament = b.dataset.filpick;
-      if (b.dataset.preset) flow.answers.filamentPreset = b.dataset.preset;
+      flow.answers.filamentPreset = b.dataset.preset || '';
       flow.qi++; render();
     });
     const filRecBtn = document.getElementById('filRecBtn');
@@ -1385,7 +1385,10 @@
       });
       brand = labels.join('+'); rest = '';
     } else {
-      const fil = (flow.answers.filamentPreset || flow.answers.filamentChoice || flow.answers.filament || flow.filamentSummary || 'Filament').replace(/\s*@.*$/,'').replace(/\s*-\s*calibrated.*$/i,'').replace(/\s+calibrated$/i,'');
+      const choice = flow.answers.filamentChoice || flow.answers.filament || '';
+      const presetMatches = flow.answers.filamentPreset && choice &&
+        flow.answers.filamentPreset.toLowerCase().startsWith(choice.split(' ')[0].toLowerCase());
+      const fil = (presetMatches ? flow.answers.filamentPreset : choice || 'Filament').replace(/\s*@.*$/,'').replace(/\s*-\s*calibrated.*$/i,'').replace(/\s+calibrated$/i,'');
       const parts = fil.trim().split(/\s+/);
       brand = parts[0].charAt(0).toUpperCase() + parts[0].slice(1).toLowerCase();
       rest = parts.slice(1).join('').replace(/[^A-Za-z0-9+.]/g, '') || 'Filament';
