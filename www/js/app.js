@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '2.2.2';
+  const APP_VERSION_FALLBACK = '2.2.3';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -135,7 +135,7 @@
   }
 
   const ICONS = {
-    gear: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2.2.1.27 17l2.2.2.1.29.1 4.9 17 7M7 17l-2.2.2.1"/></svg>',
+    gear: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2.3.1.27 17l2.2.3.1.29.1 4.9 17 7M7 17l-2.2.3.1"/></svg>',
     home: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/></svg>',
     hist: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
     preset: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><rect x="13" y="4" width="4" height="4" rx="1"/><rect x="7" y="10" width="4" height="4" rx="1"/><rect x="15" y="16" width="4" height="4" rx="1"/></svg>',
@@ -690,9 +690,6 @@
     const fileSaysFilament = p && flow.projectFilaments.length && flow.projectFilaments.some(f => f.type);
     if (!fileSaysFilament) qs.push({ id: 'filament', q: 'What filament, and how many?', type: 'filament' });
     else {
-      qs.push({ id: 'filamentCountQ', q: 'How many filaments are you printing with?', type: 'choice',
-        options: [1,2,3,4].map(n => ({ v: String(n), label: n + (n===1?' filament':' filaments'),
-          sub: n === flow.projectFilaments.length ? 'What the file lists' : '', rec: n === 1 })) });
       qs.push({ id: 'filamentChoice', q: 'Choose filament preset', type: 'filamentChoice' });
     }
     const flags = p ? STBParse.geometryFlags(p.geo, printer().buildVolume) : [];
@@ -839,6 +836,8 @@
       body += `<input type="text" id="qText" placeholder="${esc(q.placeholder || '')}" value="${esc(flow.answers[q.id] || '')}">
                <button class="btn primary" id="qNext">Next</button>`;
     } else if (q.type === 'filamentChoice') {
+      const reqN = flow.projectFilaments.length;
+      body += `<p class="sub">This build requires ${reqN} filament${reqN===1?'':'s'}. Choose ${reqN===1?'the preset':'a preset for each'}.</p>`;
       const projType = (flow.projectFilaments[0] && flow.projectFilaments[0].type) || '';
       const projPreset = (flow.projectFilaments[0] && flow.projectFilaments[0].preset) || '';
       const cal = state.presets.find(x => x.kind === 'filament' && projPreset &&
@@ -896,6 +895,11 @@
       const secondPreset = second && state.presets.find(x => x.kind === 'filament' && /calibrated/i.test(x.name) &&
         x.name.toLowerCase().startsWith(second.name.split(' ')[0].toLowerCase()));
       if (second) body += `<button class="opt" data-fil="${esc(second.name)}" data-preset="${esc(secondPreset ? secondPreset.name : '')}">${esc(secondPreset ? secondPreset.name : second.name)}<small>Fine second choice</small></button>`;
+      if (reqN > 1) {
+        const allOpts = state.filaments.map(f => `<option>${esc(f.name)}</option>`).join('');
+        body += flow.projectFilaments.map((pf,i) => `<label class="f">Filament ${i+1} preset (${esc(pf.type||'')})</label><select id="slotPreset${i}">${allOpts}</select>`).join('')
+          + `<button class="btn primary" id="slotPresetsNext">Next</button>`;
+      }
       body += `<button class="opt" id="filListBtn">Choose from list<small>Pick a different filament</small></button>
         <div id="filList" style="display:none">
           <label class="f">Filament</label>
@@ -971,8 +975,23 @@
       flow.answers.filamentChoice = b.dataset.fil;
       flow.answers.filament = b.dataset.fil;
       flow.answers.filamentPreset = b.dataset.preset || '';
+      flow.answers.filamentCount = flow.projectFilaments.length;
+      flow.answers.slotPresets = flow.projectFilaments.map(() => flow.answers.filamentPreset || flow.answers.filamentChoice);
       flow.qi++; render();
     });
+    const slotNext = document.getElementById('slotPresetsNext');
+    if (slotNext) slotNext.onclick = () => {
+      flow.answers.slotPresets = flow.projectFilaments.map((pf,i) => {
+        const v = document.getElementById('slotPreset'+i).value;
+        const lp = linkedPresetFor(v);
+        return lp ? lp.name : v;
+      });
+      flow.answers.filamentChoice = document.getElementById('slotPreset0').value;
+      flow.answers.filament = flow.answers.filamentChoice;
+      flow.answers.filamentPreset = flow.answers.slotPresets[0];
+      flow.answers.filamentCount = flow.projectFilaments.length;
+      flow.qi++; render();
+    };
     const filListBtn = document.getElementById('filListBtn');
     if (filListBtn) filListBtn.onclick = () => {
       document.getElementById('filList').style.display = 'block';
@@ -1241,11 +1260,30 @@
 
   const GENERIC_GROUPS = { Quality: 'Quality', Strength: 'Strength', Support: 'Supports', Speed: 'Speed', Filament: 'Filament', Preview: 'Preview / mapping', Others: 'Other' };
   const groupLabel = tab => caps().bambu ? tab + ' tab' : (GENERIC_GROUPS[tab] || tab);
+  // Studio tab order + setting order within each tab (from Studio screenshots)
+  const TAB_ORDER = ['Quality', 'Strength', 'Speed', 'Support', 'Others', 'Filament', 'Preview'];
+  const SETTING_ORDER = [
+    // Quality: Layer height, Line width, Seam, Precision, Ironing, Wall generator, Advanced
+    'Layer height','Initial layer height','Ironing',
+    // Strength: Walls, Top/bottom shells, Sparse infill, Advanced
+    'Wall loops','Top shell layers','Bottom shell layers','Sparse infill density','Sparse infill pattern',
+    // Speed: Initial layer speed, Other layers speed, Travel, Acceleration
+    'Initial layer speed','Outer wall speed',
+    // Support: Support, Raft, Filament for Supports, Advanced
+    'Enable support','Support type','Support style','Support/raft interface filament',
+    'Tree branch diameter','Tree tip diameter','Tree branch distance',
+    'Top Z distance','Bottom Z distance','Top interface layers','Support/object XY distance',
+    // Others: Bed adhesion, Prime tower, Purge, Special mode, Advanced
+    'Brim type'
+  ];
   function changesByTab(changes) {
-    const order = ['Quality', 'Strength', 'Support', 'Speed', 'Filament', 'Preview', 'Others'];
     const groups = {};
     for (const c of changes) (groups[c.tab] = groups[c.tab] || []).push(c);
-    return order.filter(t => groups[t]).concat(Object.keys(groups).filter(t => !order.includes(t)))
+    for (const t in groups) groups[t].sort((a,b) => {
+      const ia = SETTING_ORDER.indexOf(a.setting), ib = SETTING_ORDER.indexOf(b.setting);
+      return (ia<0?999:ia) - (ib<0?999:ib);
+    });
+    return TAB_ORDER.filter(t => groups[t]).concat(Object.keys(groups).filter(t => !TAB_ORDER.includes(t)))
       .map(t => ({ tab: t, items: groups[t] }));
   }
 
@@ -1260,7 +1298,7 @@
   }
 
   function suggestedPresetName() {
-    // Multiple calibrations: list each type, e.g. Skin+PLA2.2.2.4-Slow-TreeSlim
+    // Multiple calibrations: list each type, e.g. Skin+PLA2.2.3.4-Slow-TreeSlim
     const filNames = [...new Set((flow.slotMap||[]).filter(v=>v&&String(v).startsWith('fil:')).map(v=>v.slice(4).split('|')[0]))];
     let brand, rest;
     if (filNames.length > 1) {
@@ -1405,11 +1443,11 @@
         </div>`).join('')
         : '<div class="card">No changes needed from your answers.</div>'}
       ${(flow.extraAdvice || []).filter(a => a[0] !== 'COLOR CHANGES' || (flow.answers.filamentCount || 1) > 1).map(a => `<div class="card"><span class="tag">${esc(a[0])}</span><div class="small" style="margin-top:7px">${esc(a[0] === 'COLOR CHANGES' ? (flow.answers.filamentCount + ' colors = a purge at every color boundary on every layer. Put the least-used color on the auxiliary/external nozzle (Preview \u2192 Regroup filament) to cut changes, or print single-color and paint.') : a[1])}</div></div>`).join('')}
-      ${flow.plateAdvice ? `<div class="card"><span class="tag">PLATE</span><div class="small" style="margin-top:7px">${esc(flow.plateAdvice)}</div></div>` : ''}
-      ${flow.nozzleAdvice ? `<div class="card"><span class="tag">NOZZLE</span><div class="small" style="margin-top:7px">${esc(flow.nozzleAdvice)}</div></div>` : ''}
+      ${flow.plateAdvice ? `<div class="card"><span class="tag">PLATE</span><div class="small" style="margin-top:7px">${esc(flow.plateAdvice)}<br><b>Change the plate yourself in Studio/printer — the preset can't do this.</b></div></div>` : ''}
+      ${flow.nozzleAdvice ? `<div class="card"><span class="tag">NOZZLE</span><div class="small" style="margin-top:7px">${esc(flow.nozzleAdvice)}<br><b>Swap the nozzle yourself and set it in Studio — the preset can't do this.</b></div></div>` : ''}
       ${presetCardHtml()}
       <div class="btnrow">
-        <button class="btn primary stickySave" id="saveBtn" ${!flow.savedId && matchState().preset ? 'disabled style="opacity:.45"' : ''}>${flow.savedId ? 'Saved' : matchState().preset ? 'Already a preset' : matchState().hist ? 'Update History setup + download 3MF' : 'Save setup + download 3MF'}</button>
+        <button class="btn primary stickySave" id="saveBtn" ${!flow.savedId && matchState().preset ? 'disabled style="opacity:.45"' : ''}>${flow.savedId ? 'Saved' : matchState().preset ? 'Already a preset' : matchState().hist ? 'Update History setup + export preset' : 'Save setup + export preset'}</button>
       </div>
       <button class="btn" id="resultsBack">Back</button>
       <button class="btn" id="doneBtn">Done</button>
@@ -1443,29 +1481,7 @@
         } else saveSetup();
         render();
       }
-      downloadPopup(suggestedPresetName().toLowerCase() + '-' + flow.parsed.fileName.replace(/\.3mf$/i, '').toLowerCase() + '.zip');
-      // Save updated 3MF with changes baked in
-      try {
-        const KEY = { 'Layer height':'layer_height','Ironing':'ironing_type','Sparse infill density':'sparse_infill_density','Sparse infill pattern':'sparse_infill_pattern','Top shell layers':'top_shell_layers','Bottom shell layers':'bottom_shell_layers','Outer wall speed':'outer_wall_speed','Initial layer speed':'initial_layer_speed','Enable support':'enable_support','Support type':'support_type','Support style':'support_style','Tree branch diameter':'tree_support_branch_diameter','Tree tip diameter':'tree_support_tip_diameter','Tree branch distance':'tree_support_branch_distance','Top Z distance':'support_top_z_distance','Bottom Z distance':'support_bottom_z_distance','Top interface layers':'support_top_interface_layers','Support/object XY distance':'support_object_xy_distance','Brim type':'brim_type' };
-        const ov = {};
-        for (const c of flow.changes) if (KEY[c.setting]) {
-          let v = String(c.to);
-          if (c.setting === 'Ironing') v = /top/i.test(v) ? 'top' : 'no ironing';
-          else if (c.setting === 'Support type') v = /tree/i.test(v) ? 'tree(auto)' : v;
-          else if (c.setting === 'Brim type') v = /outer/i.test(v) ? 'outer_brim' : /no/i.test(v) ? 'no_brim' : 'auto_brim';
-          else { const m = v.match(/-?\d+(\.\d+)?/); if (m) v = m[0] + (/%/.test(v) ? '%' : ''); }
-          ov[KEY[c.setting]] = v;
-        }
-        if (flow.answers.filamentChoice) {
-          const n = Math.max(1, flow.answers.filamentCount || 1);
-          const linked = flow.answers.filamentPreset || (linkedPresetFor(flow.answers.filamentChoice) || {}).name || flow.answers.filamentChoice;
-          ov.filament_settings_id = Array(n).fill(linked);
-        }
-        ov._presetName = suggestedPresetName();
-        const conv = await STBParse.convert3MF(flow.parsed, printer(), ov);
-        if (conv.ok) { await downloadBlob(conv.blob, suggestedPresetName().toLowerCase() + '-' + flow.parsed.fileName.replace(/\.3mf$/i, '').toLowerCase() + '.3mf'); toast('Updated 3MF downloaded'); }
-        else toast('Updated 3MF failed: ' + (conv.reason || 'unknown'));
-      } catch (e) { toast('Updated 3MF failed: ' + e.message); }
+      exportProcessPreset(suggestedPresetName(), flow.changes, state.settings.printerModel);
       if (flow.savedId) return;
       const m = matchState();
       if (m.preset) { toast('Already a preset: ' + m.name); return; }
@@ -1616,7 +1632,9 @@
 
   function exportProcessPreset(name, changes, printerModel) {
     const keyFor = { 'Layer height':'layer_height','Ironing':'ironing_type','Sparse infill density':'sparse_infill_density','Sparse infill pattern':'sparse_infill_pattern','Top shell layers':'top_shell_layers','Bottom shell layers':'bottom_shell_layers','Outer wall speed':'outer_wall_speed','Initial layer speed':'initial_layer_speed','Enable support':'enable_support','Support type':'support_type','Support style':'support_style','Tree branch diameter':'tree_support_branch_diameter','Tree tip diameter':'tree_support_tip_diameter','Tree branch distance':'tree_support_branch_distance','Top Z distance':'support_top_z_distance','Bottom Z distance':'support_bottom_z_distance','Top interface layers':'support_top_interface_layers','Support/object XY distance':'support_object_xy_distance','Brim type':'brim_type' };
-    const out = { type:'process', name, from:'User', print_settings_id:name, compatible_printers:[printerModel] };
+    const short = printerModel.replace('Bambu Lab ','');
+    const out = { type:'process', name, from:'User', inherits:'0.20mm Standard @BBL ' + short,
+      print_settings_id:name, compatible_printers:[printerModel + ' 0.4 nozzle'], version:'2.9.0.93' };
     for (const c of changes || []) {
       const k = keyFor[c.setting]; if (!k) continue;
       let v = String(c.to);
@@ -1896,7 +1914,7 @@
       ['klein blue', '#1f4fa8'], ['midnight', '#1b2a4a'], ['blue', '#2f6fd6'],
       ['olive', '#6b7c3a'], ['forest green', '#2e6b3e'], ['green', '#3a9e4f'],
       ['ashen concrete', '#9aa0a6'], ['shadow storm', '#3c4148'], ['grey', '#8a929c'],
-      ['gray', '#8a929c'], ['bone white', '#e8e0d0'], ['white', '#f2f2f2'],
+      ['gray', '#8a929c'], ['bone white', '#e8e0d0'], ['white', '#f2.2.3'],
       ['black', '#161616'], ['skin tone', '#d9a37e'], ['cherry wood', '#7a3b2e'],
       ['maple', '#c8a165'], ['teak', '#a97c50'], ['oak', '#b08954'],
       ['rosewood', '#6e3b2a'], ['birch', '#d8c49a'], ['wood', '#8a5a33'],
@@ -2278,10 +2296,10 @@
     shell(`
       <h2>Printer connection</h2>
       <div class="card">
-        <label class="f">Printer IP</label><input type="text" id="sIp" value="${esc(s.printerIp)}" placeholder="192.2.2.1.x">
+        <label class="f">Printer IP</label><input type="text" id="sIp" value="${esc(s.printerIp)}" placeholder="192.2.3.1.x">
         <label class="f">Serial number</label><input type="text" id="sSerial" value="${esc(s.printerSerial)}">
         <label class="f">LAN access code</label><div style="position:relative"><input type="password" id="sCode" value="${esc(s.printerAccessCode)}" style="padding-right:52px"><button type="button" id="sCodeEye" aria-label="Show code" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--muted);font-size:20px;padding:8px">\U0001f441</button></div>
-        <label class="f">go2rtc relay IP (optional, for Live camera)</label><input type="text" id="sRelay" value="${esc(s.go2rtcIp || '')}" placeholder="192.2.2.1.x">
+        <label class="f">go2rtc relay IP (optional, for Live camera)</label><input type="text" id="sRelay" value="${esc(s.go2rtcIp || '')}" placeholder="192.2.3.1.x">
         <button class="btn" id="testPrinter">Test connection</button>
         <div id="testResult"></div>
         <button class="btn primary" id="saveSettings">Save connection</button>
@@ -2392,7 +2410,7 @@
       <p class="sub">One-time setup. This lets the app read your AMS/external slots live and catch slot/nozzle mapping mistakes before you print. Phone and printer must be on the same Wi-Fi.</p>
       <div class="card">
         <div class="small"><b>Step 1 —</b> On the printer touchscreen, tap the gear icon, then <b>Settings → LAN Only</b>. Don't turn LAN Only mode on — Enter <b>IP Address</b> and <b>LAN Code</b>:</div>
-        <label class="f">Printer IP</label><input type="text" id="cIp" value="${esc(s.printerIp)}" placeholder="192.2.2.1.x">
+        <label class="f">Printer IP</label><input type="text" id="cIp" value="${esc(s.printerIp)}" placeholder="192.2.3.1.x">
         <label class="f">LAN access code</label><div style="position:relative"><input type="password" id="cCode" value="${esc(s.printerAccessCode)}" style="padding-right:52px"><button type="button" id="cCodeEye" aria-label="Show code" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--muted);font-size:20px;padding:8px">👁</button></div>
         <div class="small" style="margin-top:16px"><b>Step 2 —</b> Still in settings, open <b>Device and Serial Number</b> and enter the serial number from the <b>Bambu Lab X2D</b> row (not the AMS, buffer, or fan rows):</div>
         <label class="f">Serial number</label><input type="text" id="cSerial" value="${esc(s.printerSerial)}">
