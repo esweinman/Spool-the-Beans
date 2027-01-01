@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '2.1.9';
+  const APP_VERSION_FALLBACK = '2.2.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -135,7 +135,7 @@
   }
 
   const ICONS = {
-    gear: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1.9.1.27 17l2.1.9.1.29.1 4.9 17 7M7 17l-2.1.9.1"/></svg>',
+    gear: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2.0.1.27 17l2.2.0.1.29.1 4.9 17 7M7 17l-2.2.0.1"/></svg>',
     home: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/></svg>',
     hist: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
     preset: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><rect x="13" y="4" width="4" height="4" rx="1"/><rect x="7" y="10" width="4" height="4" rx="1"/><rect x="15" y="16" width="4" height="4" rx="1"/></svg>',
@@ -159,23 +159,6 @@
         ${navBtn('presets', ICONS.preset, 'Presets')}
         ${navBtn('live', ICONS.live, 'Live')}
       </nav>`;
-    // Every card collapsible: tap its tag/title row to fold
-    $app.querySelectorAll('.card').forEach(card => {
-      if (card.id === 'uploadCard' || card.dataset.noCollapse || card.classList.contains('listitem')) return;
-      const head = card.querySelector('.tag, b, h2, h3');
-      if (!head || card.children.length < 2) return;
-      head.style.cursor = 'pointer';
-      const arrow = document.createElement('span');
-      arrow.textContent = ' \u25be'; arrow.style.cssText = 'float:right;color:var(--muted)';
-      card.appendChild(arrow);
-      head.onclick = e => {
-        e.stopPropagation();
-        const folded = card.dataset.folded === '1';
-        [...card.children].forEach(c => { if (c !== head && c !== arrow && !c.contains(head)) c.style.display = folded ? '' : 'none'; });
-        arrow.textContent = folded ? ' \u25be' : ' \u25b8';
-        card.dataset.folded = folded ? '' : '1';
-      };
-    });
     $app.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => {
       if (screen === 'live' && b.dataset.nav !== 'live') stopCamera();
       screen = b.dataset.nav === 'home' && flow ? 'flow' : b.dataset.nav; render();
@@ -659,7 +642,9 @@
     document.body.appendChild(ov);
     ov.onclick = e => { if (e.target === ov || e.target.id === 'dlPopOk') ov.remove(); };
   }
+  function cleanName(n) { return n.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, ''); }
   async function downloadBlob(blob, name) {
+    name = cleanName(name);
     if (/\.3mf$/i.test(name) && window.STBZip) {
       const buf = new Uint8Array(await blob.arrayBuffer());
       blob = STBZip.writeZip([{ name, data: buf }]);
@@ -962,7 +947,10 @@
     $app.querySelectorAll('[data-sup]').forEach(b => b.onclick = () => {
       supChoice = b.dataset.sup;
       $app.querySelectorAll('[data-sup]').forEach(x => { const on = x === b; x.style.outline = on ? '3px solid var(--accent)' : ''; x.style.boxShadow = on ? '0 0 0 3px var(--accent)' : ''; x.style.background = on ? 'rgba(20,184,166,.18)' : ''; });
-      const sn = document.getElementById('supNext'); sn.disabled = false; sn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const sn = document.getElementById('supNext'); sn.disabled = false;
+      const iface = document.getElementById('qIface');
+      if (!iface || !iface.value) { flow.answers.supports = supChoice; flow.answers.supportInterface = ''; flow.qi++; render(); }
+      else sn.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
     const supNext = document.getElementById('supNext');
     if (supNext) supNext.onclick = () => {
@@ -1263,7 +1251,7 @@
   }
 
   function suggestedPresetName() {
-    // Multiple calibrations: list each type, e.g. Skin+PLA2.1.9.4-Slow-TreeSlim
+    // Multiple calibrations: list each type, e.g. Skin+PLA2.2.0.4-Slow-TreeSlim
     const filNames = [...new Set((flow.slotMap||[]).filter(v=>v&&String(v).startsWith('fil:')).map(v=>v.slice(4).split('|')[0]))];
     let brand, rest;
     if (filNames.length > 1) {
@@ -1436,7 +1424,22 @@
       catch (e) { toast('Copy failed on this device'); }
     };
     document.getElementById('saveBtn').onclick = async () => {
-      downloadPopup(suggestedPresetName().toLowerCase() + '-' + flow.parsed.fileName.replace(/\.3mf$/i, '').toLowerCase() + '.3mf');
+      // History first, so a slow/failed download can't lose the save
+      if (!flow.savedId) {
+        const m0 = matchState();
+        if (m0.preset) { toast('Already a preset: ' + m0.name); }
+        else if (m0.hist) {
+          Object.assign(m0.hist, { title: m0.name, presetName: m0.name,
+            date: new Date().toISOString().slice(0, 10),
+            fileName: flow.parsed ? flow.parsed.fileName : m0.hist.fileName,
+            filamentSummary: flow.filamentSummary, answers: { ...flow.answers },
+            changes: flow.changes.map(c => ({ ...c })), alreadyRight: [...flow.alreadyRight],
+            warnings: [], slotMap: flow.slotMap ? [...flow.slotMap] : (m0.hist.slotMap || []) });
+          flow.savedId = m0.hist.id; save(); toast('History setup updated');
+        } else saveSetup();
+        render();
+      }
+      downloadPopup(suggestedPresetName().toLowerCase() + '-' + flow.parsed.fileName.replace(/\.3mf$/i, '').toLowerCase() + '.zip');
       // Save updated 3MF with changes baked in
       try {
         const KEY = { 'Layer height':'layer_height','Ironing':'ironing_type','Sparse infill density':'sparse_infill_density','Sparse infill pattern':'sparse_infill_pattern','Top shell layers':'top_shell_layers','Bottom shell layers':'bottom_shell_layers','Outer wall speed':'outer_wall_speed','Initial layer speed':'initial_layer_speed','Enable support':'enable_support','Support type':'support_type','Support style':'support_style','Tree branch diameter':'tree_support_branch_diameter','Tree tip diameter':'tree_support_tip_diameter','Tree branch distance':'tree_support_branch_distance','Top Z distance':'support_top_z_distance','Bottom Z distance':'support_bottom_z_distance','Top interface layers':'support_top_interface_layers','Support/object XY distance':'support_object_xy_distance','Brim type':'brim_type' };
@@ -1733,7 +1736,7 @@
       <div class="card">
         ${processPresets.length ? processPresets.map(p => `
         <div style="padding:12px 0;border-top:1px solid var(--border)">
-          <div class="flexbetween" data-toggle-preset="${p.id}" style="cursor:pointer"><div style="font-weight:800">${esc(p.name)}</div><span>${expandedPresets.has(p.id) ? '▾' : '▸'}</span></div>
+          <div class="flexbetween" data-toggle-preset="${p.id}" style="cursor:pointer"><div style="font-weight:800">${esc(p.name)}</div></div>
           ${expandedPresets.has(p.id) ? `
           <div class="flexbetween" style="margin-top:8px"><div></div>${statusTag(p.status)}</div>
           <div class="muted small" style="margin-top:5px">${esc(p.filament || '')} · ${esc(p.printer || '')} · ${esc(p.date || '')}</div>
@@ -2060,16 +2063,16 @@
     shell(`
       <h2>Settings</h2>
       <div class="card" data-no-collapse="1">
-        <div id="readmeHead" style="display:flex;align-items:center;cursor:pointer"><span class="tag">README</span><span style="flex:1"></span><span id="readmeArrow">\u25b8</span></div>
+        <div id="readmeHead" style="display:flex;align-items:center;cursor:pointer"><span class="tag">README</span><span style="flex:1"></span><span id="readmeArrow"></span></div>
         <div id="readmeBody" style="display:none" class="small">
           <p><b>How It Works</b></p>
-<div class="card" data-no-collapse="1" style="background:rgba(255,255,255,.04)"><div class="partHead" style="display:flex;cursor:pointer"><b>Part 1 — Print Preparation &amp; Optimization</b><span style="flex:1"></span><span class="partArrow">▸</span></div><div class="partBody" style="display:none">
+<div class="card" data-no-collapse="1" style="background:rgba(255,255,255,.04)"><div class="partHead" style="display:flex;cursor:pointer"><b>Part 1 — Print Preparation &amp; Optimization</b><span style="flex:1"></span><span class="partArrow"></span></div><div class="partBody" style="display:none">
 <p><b>1. Upload Your Model</b><br>Upload a 3MF or STL file, preview your model, and select the plate you want to print.</p>
 <p><b>2. Analyze Your Print</b><br>The app evaluates your model's printing requirements against your printer, nozzle, build plate, filament, and standard slicer presets.</p>
 <p><b>3. Customize Your Print</b><br>Answer guided questions and receive model-specific recommendations for print speed, filament selection, nozzle size, and build plate type as needed.<br>• Import your calibrated filament profiles for more accurate recommendations.<br>• Assign one or more filament calibration profiles to their respective slots. The app considers all selected profiles when optimizing your print.</p>
 <p><b>4. Get Optimized Settings</b><br>The app determines which settings should be adjusted to improve print quality and reliability.<br>• Shows only the settings that need changing, including original and recommended values.<br>• Groups changes by their corresponding tabs under Process in your slicer.<br>• Provides additional model-specific printing advice.<br>If a standard or previously saved preset is already the best option, the app recommends using it instead of creating a new one.</p>
 <p><b>5. Save &amp; Print</b><br>Save your setup to History and download the updated 3MF with your settings already applied. Open it in your slicer, confirm the preset mapping, and slice.</p>
-</div></div><div class="card" data-no-collapse="1" style="background:rgba(255,255,255,.04)"><div class="partHead" style="display:flex;cursor:pointer"><b>Part 2 — Print Results &amp; Continuous Learning</b><span style="flex:1"></span><span class="partArrow">▸</span></div><div class="partBody" style="display:none">
+</div></div><div class="card" data-no-collapse="1" style="background:rgba(255,255,255,.04)"><div class="partHead" style="display:flex;cursor:pointer"><b>Part 2 — Print Results &amp; Continuous Learning</b><span style="flex:1"></span><span class="partArrow"></span></div><div class="partBody" style="display:none">
 <p><b>6. Record Your Results</b><br>After printing, select your saved setup in History and record the outcome.<br>• Successful — Moves your setup to Presets, permanently saving it for future use.<br>• Failed — Record what went wrong and provide additional notes.<br>• Not Marked — The print outcome has not been recorded.</p>
 <p><b>7. Learn From Every Print</b><br>The app uses your successes and failures to refine future recommendations, building a personalized library of proven presets.<br>Select Reprint with learning applied to retry a print with recommendations adjusted based on previous results.</p>
 <p><b>8. Monitor Your Printer</b><br>Use the Live tab to view your printer's camera, temperatures, print progress, and active filament slot in real time.</p></div></div>
@@ -2090,7 +2093,7 @@
         <div id="updateResult"></div>
       </div>
       <div class="card listitem" id="changelogCard">
-        <div class="row"><span class="k">Changelog</span><span class="v">${esc(CHANGELOG[0].version)} <span class="muted" id="changelogChevron">\u25b8</span></span></div>
+        <div class="row"><span class="k">Changelog</span><span class="v">${esc(CHANGELOG[0].version)}</span></div>
         <div id="changelogBody" style="display:none">
           ${CHANGELOG.slice(0, 3).map(c => `<div style="margin-top:12px"><b>${esc(c.version)}</b> <span class="muted small">${esc(c.date)}</span>
             ${c.notes.map(n => `<div class="small" style="margin-top:6px">${esc(n)}</div>`).join('')}</div>`).join('')}
@@ -2106,21 +2109,21 @@
       const b = h.nextElementSibling, a = h.querySelector('.partArrow');
       const open = b.style.display !== 'none';
       b.style.display = open ? 'none' : 'block';
-      a.textContent = open ? '▸' : '▾';
+      a.textContent = '';
     });
     const rh = document.getElementById('readmeHead');
     if (rh) rh.onclick = () => {
       const b = document.getElementById('readmeBody');
       const open = b.style.display !== 'none';
       b.style.display = open ? 'none' : 'block';
-      document.getElementById('readmeArrow').textContent = open ? '\u25b8' : '\u25be';
+      
     };
     document.getElementById('checkUpdate').onclick = () => checkForUpdate(true);
     document.getElementById('changelogCard').onclick = () => {
       const body = document.getElementById('changelogBody');
       const open = body.style.display === 'none';
       body.style.display = open ? 'block' : 'none';
-      document.getElementById('changelogChevron').textContent = open ? '\u25be' : '\u25b8';
+      
     };
   }
 
@@ -2150,7 +2153,7 @@
         <div class="listitem" data-group="${esc(name)}" style="display:flex;align-items:center;gap:10px;cursor:pointer">
           <span style="flex:1;font-weight:800">${esc(name)}</span>
           <span class="muted small">${list.length} color${list.length>1?'s':''}${linkedPresetFor(name) ? ' \u00b7 ' + esc(linkedPresetFor(name).name) : ''}</span>
-          <span data-arrow>\u25b8</span>
+          
         </div>
         <div data-group-body style="display:none">
         ${list.map(f => `
@@ -2168,7 +2171,7 @@
       const bodyEl = c.parentElement.querySelector('[data-group-body]');
       const open = bodyEl.style.display !== 'none';
       bodyEl.style.display = open ? 'none' : 'block';
-      c.querySelector('[data-arrow]').textContent = open ? '\u25b8' : '\u25be';
+      
     });
     $app.querySelectorAll('[data-filament]').forEach(c => c.onclick = () => { editingFilamentId = c.dataset.filament; screen = 'filamentEdit'; render(); });
     document.getElementById('addFilament').onclick = () => {
@@ -2256,10 +2259,10 @@
     shell(`
       <h2>Printer connection</h2>
       <div class="card">
-        <label class="f">Printer IP</label><input type="text" id="sIp" value="${esc(s.printerIp)}" placeholder="192.1.9.1.x">
+        <label class="f">Printer IP</label><input type="text" id="sIp" value="${esc(s.printerIp)}" placeholder="192.2.0.1.x">
         <label class="f">Serial number</label><input type="text" id="sSerial" value="${esc(s.printerSerial)}">
         <label class="f">LAN access code</label><div style="position:relative"><input type="password" id="sCode" value="${esc(s.printerAccessCode)}" style="padding-right:52px"><button type="button" id="sCodeEye" aria-label="Show code" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--muted);font-size:20px;padding:8px">\U0001f441</button></div>
-        <label class="f">go2rtc relay IP (optional, for Live camera)</label><input type="text" id="sRelay" value="${esc(s.go2rtcIp || '')}" placeholder="192.1.9.1.x">
+        <label class="f">go2rtc relay IP (optional, for Live camera)</label><input type="text" id="sRelay" value="${esc(s.go2rtcIp || '')}" placeholder="192.2.0.1.x">
         <button class="btn" id="testPrinter">Test connection</button>
         <div id="testResult"></div>
         <button class="btn primary" id="saveSettings">Save connection</button>
@@ -2370,7 +2373,7 @@
       <p class="sub">One-time setup. This lets the app read your AMS/external slots live and catch slot/nozzle mapping mistakes before you print. Phone and printer must be on the same Wi-Fi.</p>
       <div class="card">
         <div class="small"><b>Step 1 —</b> On the printer touchscreen, tap the gear icon, then <b>Settings → LAN Only</b>. Don't turn LAN Only mode on — Enter <b>IP Address</b> and <b>LAN Code</b>:</div>
-        <label class="f">Printer IP</label><input type="text" id="cIp" value="${esc(s.printerIp)}" placeholder="192.1.9.1.x">
+        <label class="f">Printer IP</label><input type="text" id="cIp" value="${esc(s.printerIp)}" placeholder="192.2.0.1.x">
         <label class="f">LAN access code</label><div style="position:relative"><input type="password" id="cCode" value="${esc(s.printerAccessCode)}" style="padding-right:52px"><button type="button" id="cCodeEye" aria-label="Show code" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--muted);font-size:20px;padding:8px">👁</button></div>
         <div class="small" style="margin-top:16px"><b>Step 2 —</b> Still in settings, open <b>Device and Serial Number</b> and enter the serial number from the <b>Bambu Lab X2D</b> row (not the AMS, buffer, or fan rows):</div>
         <label class="f">Serial number</label><input type="text" id="cSerial" value="${esc(s.printerSerial)}">
