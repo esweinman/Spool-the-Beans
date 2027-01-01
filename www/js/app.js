@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '2.1.3';
+  const APP_VERSION_FALLBACK = '2.1.4';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -135,7 +135,7 @@
   }
 
   const ICONS = {
-    gear: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1.3.1.27 17l2.1.3.1.29.1 4.9 17 7M7 17l-2.1.3.1"/></svg>',
+    gear: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1.4.1.27 17l2.1.4.1.29.1 4.9 17 7M7 17l-2.1.4.1"/></svg>',
     home: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/></svg>',
     hist: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
     preset: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><rect x="13" y="4" width="4" height="4" rx="1"/><rect x="7" y="10" width="4" height="4" rx="1"/><rect x="15" y="16" width="4" height="4" rx="1"/></svg>',
@@ -411,6 +411,25 @@
     ]);
     gl.uniformMatrix4fv(gl.getUniformLocation(prog, 'm'), false, m);
     gl.drawArrays(gl.TRIANGLES, 0, cv._stlCount);
+    // XYZ gizmo top-right (same rotation, axis lines)
+    const gs = Math.min(110, w * 0.32) * dpr;
+    gl.viewport(cv.width - gs, cv.height - gs, gs, gs);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    if (!cv._gizBuf) {
+      const gp = [], gc = [];
+      const axes = [[1,0,0,[0.9,0.28,0.3]],[0,1,0,[0.27,0.65,0.35]],[0,0,1,[0.24,0.56,0.86]]];
+      for (const [x,y,z,c] of axes) { gp.push(0,0,0, x*0.8,y*0.8,z*0.8); gc.push(...c, ...c); }
+      const gb = data => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW); return b; };
+      cv._gizPos = gb(gp); cv._gizCol = gb(gc);
+      cv._gizNor = gb(new Array(18).fill(0).map((_,i)=> i%3===2?1:0));
+    }
+    bind('p', cv._gizPos); bind('n', cv._gizNor); bind('col', cv._gizCol);
+    const gm = new Float32Array([cb, ca*sb, -sa*sb, 0, -sb, ca*cb, -sa*cb, 0, 0, sa, ca, 0, 0, 0, 0, 1]);
+    gl.uniformMatrix4fv(gl.getUniformLocation(prog, 'm'), false, gm);
+    gl.lineWidth(3);
+    gl.drawArrays(gl.LINES, 0, 6);
+    gl.viewport(0, 0, cv.width, cv.height);
     return true;
   }
 
@@ -499,7 +518,7 @@
       ${pm ? '<canvas id="viewerCanvas" style="width:100%;height:54vh;display:block;touch-action:none;margin-top:10px"></canvas>'
            : `<div id="viewerWrap" style="overflow:hidden;border-radius:12px;margin-top:10px;touch-action:none">
               <img id="viewerImg" src="${plates[idx].img}" draggable="false" style="width:100%;display:block;transform-origin:center"></div>`}
-      ${pm ? '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="orientBtn" style="flex:1;padding:10px">\u27f3 ORIENT</button><button class="btn" id="projBtn" style="flex:1;padding:10px">PERSPECTIVE</button></div><div id="ppMeta"></div>' : ''}
+      ${pm ? '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="orientBtn" style="flex:1;padding:10px">\u27f3 ORIENT</button><button class="btn" id="projBtn" style="flex:1;padding:10px">PERSPECTIVE</button></div><div id="ppMeta"></div><div id="testFil" style="margin-top:8px"></div>' : ''}
       <div class="muted small" style="text-align:center;margin-top:8px">${pm ? 'Drag to rotate' : 'Drag to move'} \u00b7 pinch to zoom \u00b7 tap outside to close</div>
     </div>`;
     document.body.appendChild(modal);
@@ -534,6 +553,24 @@
       };
                       }
     const ob = modal.querySelector('#orientBtn');
+    const tf = modal.querySelector('#testFil');
+    if (tf && pm) {
+      const fils = state.filaments || [];
+      tf.innerHTML = `<select id="testFilSel" style="width:100%;padding:10px;border-radius:10px">
+        <option value="">Test filament / color\u2026</option>
+        ${fils.map((f,i)=>`<option value="${i}">${esc(f.name)} \u2014 ${esc(f.colorName||'')}</option>`).join('')}
+        </select><input type="color" id="testColor" style="width:100%;height:36px;margin-top:6px">`;
+      const applyTest = hex => {
+        for (let i=0;i<palette.length;i++) palette[i]=hex;
+        if (parsed.pp) parsed.pp.filaments.forEach(f=>f.currentColor=hex);
+        if (cv) { cv._threeKey=null; cv._stlMesh=null; }
+        draw();
+      };
+      tf.querySelector('#testFilSel').onchange = e => {
+        const f = fils[+e.target.value]; if (f && f.color) applyTest(f.color);
+      };
+      tf.querySelector('#testColor').oninput = e => applyTest(e.target.value);
+    }
     if (ob) ob.onclick = () => { ax = 0.9; ay = 0.7; zoom = 1; draw(); };
     const pb = modal.querySelector('#projBtn');
     if (pb) pb.onclick = () => { const o = window.STBViewer && window.STBViewer.toggleProjection(cv); pb.textContent = o ? 'ORTHOGRAPHIC' : 'PERSPECTIVE'; draw(); };
@@ -636,6 +673,9 @@
     const p = flow.parsed;
     const fileSaysFilament = p && flow.projectFilaments.length && flow.projectFilaments.some(f => f.type);
     if (!fileSaysFilament) qs.push({ id: 'filament', q: 'What filament, and how many?', type: 'filament' });
+    else qs.push({ id: 'filamentCountQ', q: 'How many filaments are you printing with?', type: 'options',
+      options: [1,2,3,4].map(n => ({ v: String(n), label: n + (n===1?' filament':' filaments'),
+        sub: n === flow.projectFilaments.length ? 'What the file lists' : '', rec: n === 1 })) });
     const flags = p ? STBParse.geometryFlags(p.geo, printer().buildVolume) : [];
     flow.geoFlags = flags;
     const geo = p && p.geo;
@@ -923,6 +963,13 @@
         const mat = (state.filaments.find(f => f.name === flow.answers.filament) || {}).material || '';
         flow.projectFilaments = Array.from({ length: flow.answers.filamentCount }, () => ({ type: mat, colour: '', preset: flow.answers.filament, nozzle: null }));
       }
+      if (q.id === 'filamentCountQ') {
+        const n = Math.max(1, +flow.answers.filamentCountQ || 1);
+        flow.answers.filamentCount = n;
+        const cur = flow.projectFilaments;
+        flow.projectFilaments = Array.from({ length: n }, (_, i) => cur[i] || { type: (cur[0]||{}).type || '', colour: '', preset: (cur[0]||{}).preset || '', nozzle: null });
+        flow.slotMap = (flow.slotMap || []).slice(0, n);
+      }
       flow.qi++; render();
     };
     const back = document.getElementById('qBack');
@@ -1175,7 +1222,7 @@
   }
 
   function suggestedPresetName() {
-    // Multiple calibrations: list each type, e.g. Skin+PLA2.1.3.4-Slow-TreeSlim
+    // Multiple calibrations: list each type, e.g. Skin+PLA2.1.4.4-Slow-TreeSlim
     const filNames = [...new Set((flow.slotMap||[]).filter(v=>v&&String(v).startsWith('fil:')).map(v=>v.slice(4).split('|')[0]))];
     let brand, rest;
     if (filNames.length > 1) {
@@ -1303,8 +1350,6 @@
       <h2>${esc(flow.title)}</h2>
       <p class="sub">${esc(flow.filamentSummary || '')}</p>
       ${platePreviewHtml()}
-      ${flow.warnings.map(w => `<div class="card bad"><span class="tag bad">MAPPING WARNING</span><div class="small" style="margin-top:7px">${esc(w)}</div></div>`).join('')}
-      ${slotHtml}
       ${flow.slots && flow.projectFilaments.length ? `<div class="card"><span class="tag">PRINT COLORS</span>
         ${flow.projectFilaments.map((f, i) => `
           <label class="f">Project color ${i + 1}${f.colour ? ` <span class="swatch" style="background:${esc(f.colour)}"></span> ${esc(f.colour)}` : ''}</label>
@@ -1975,7 +2020,7 @@
 <p><b>8. Monitor Your Printer</b><br>Use the Live tab to view your printer's camera, temperatures, print progress, and active filament slot in real time.</p></div></div>
           <p><b>Import your filament list</b><br>Settings \u2192 Filament types owned \u2192 Add .csv. Two columns: Brand and filament, Color name. One filament per row. This replaces your previous list.</p>
           <p><b>Import a filament preset</b><br>Settings \u2192 Filament presets \u2192 Import preset file (.json). Use the .json exported from Bambu Studio. Name it with \u201cCalibrated\u201d and the app recommends it automatically.</p>
-          <p><b>Your updated 3MF</b><br>When you Save a setup to History, the updated 3MF downloads to your phone's Downloads folder, named preset-file.3mf (e.g. sunlu-pla+2.1.3.4-slow-toolbox.3mf).</p>
+          <p><b>Your updated 3MF</b><br>When you Save a setup to History, the updated 3MF downloads to your phone's Downloads folder, named preset-file.3mf (e.g. sunlu-pla+2.1.4.4-slow-toolbox.3mf).</p>
           <p><b>Add it to the slicer</b><br>Open Bambu Studio \u2192 File \u2192 Open Project (Ctrl+O) \u2192 pick the downloaded .3mf. Don't use Import \u2014 that loads geometry only and drops the settings. Confirm the plate and filament mapping, then slice.</p>
         </div>
       </div>
