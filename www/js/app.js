@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '2.2.3';
+  const APP_VERSION_FALLBACK = '2.2.4';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -135,7 +135,7 @@
   }
 
   const ICONS = {
-    gear: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2.3.1.27 17l2.2.3.1.29.1 4.9 17 7M7 17l-2.2.3.1"/></svg>',
+    gear: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12.2.4M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2.4.1.27 17l2.2.4.1.29.1 4.9 17 7M7 17l-2.2.4.1"/></svg>',
     home: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/></svg>',
     hist: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
     preset: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><rect x="13" y="4" width="4" height="4" rx="1"/><rect x="7" y="10" width="4" height="4" rx="1"/><rect x="15" y="16" width="4" height="4" rx="1"/></svg>',
@@ -888,18 +888,13 @@
       }
       if (!second) second = state.filaments.find(f => f.name !== recName && f.material !== recMat)
         || state.filaments.find(f => f.name !== recName);
-      const rest = state.filaments.filter(f => f.name !== recName && (!second || f.name !== second.name));
+      const rest = state.filaments;
       const recPreset = state.presets.find(x => x.kind === 'filament' && /calibrated/i.test(x.name) &&
         x.name.toLowerCase().startsWith(recName.split(' ')[0].toLowerCase()));
       body += `<button class="opt" data-fil="${esc(recName)}" data-preset="${esc(recPreset ? recPreset.name : '')}">${esc(recPreset ? recPreset.name : recName)} <span style="background:#f5c518;color:#111;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;vertical-align:2px">RECOMMENDED</span><small>${esc(recWhy)}</small></button>`;
       const secondPreset = second && state.presets.find(x => x.kind === 'filament' && /calibrated/i.test(x.name) &&
         x.name.toLowerCase().startsWith(second.name.split(' ')[0].toLowerCase()));
       if (second) body += `<button class="opt" data-fil="${esc(second.name)}" data-preset="${esc(secondPreset ? secondPreset.name : '')}">${esc(secondPreset ? secondPreset.name : second.name)}<small>Fine second choice</small></button>`;
-      if (reqN > 1) {
-        const allOpts = state.filaments.map(f => `<option>${esc(f.name)}</option>`).join('');
-        body += flow.projectFilaments.map((pf,i) => `<label class="f">Filament ${i+1} preset (${esc(pf.type||'')})</label><select id="slotPreset${i}">${allOpts}</select>`).join('')
-          + `<button class="btn primary" id="slotPresetsNext">Next</button>`;
-      }
       body += `<button class="opt" id="filListBtn">Choose from list<small>Pick a different filament</small></button>
         <div id="filList" style="display:none">
           <label class="f">Filament</label>
@@ -1298,7 +1293,7 @@
   }
 
   function suggestedPresetName() {
-    // Multiple calibrations: list each type, e.g. Skin+PLA2.2.3.4-Slow-TreeSlim
+    // Multiple calibrations: list each type, e.g. Skin+PLA2.2.4.4-Slow-TreeSlim
     const filNames = [...new Set((flow.slotMap||[]).filter(v=>v&&String(v).startsWith('fil:')).map(v=>v.slice(4).split('|')[0]))];
     let brand, rest;
     if (filNames.length > 1) {
@@ -1631,7 +1626,7 @@
   }
 
   function exportProcessPreset(name, changes, printerModel) {
-    const keyFor = { 'Layer height':'layer_height','Ironing':'ironing_type','Sparse infill density':'sparse_infill_density','Sparse infill pattern':'sparse_infill_pattern','Top shell layers':'top_shell_layers','Bottom shell layers':'bottom_shell_layers','Outer wall speed':'outer_wall_speed','Initial layer speed':'initial_layer_speed','Enable support':'enable_support','Support type':'support_type','Support style':'support_style','Tree branch diameter':'tree_support_branch_diameter','Tree tip diameter':'tree_support_tip_diameter','Tree branch distance':'tree_support_branch_distance','Top Z distance':'support_top_z_distance','Bottom Z distance':'support_bottom_z_distance','Top interface layers':'support_top_interface_layers','Support/object XY distance':'support_object_xy_distance','Brim type':'brim_type' };
+    const keyFor = { 'Layer height':'layer_height','Ironing':'ironing_type','Sparse infill density':'sparse_infill_density','Sparse infill pattern':'sparse_infill_pattern','Top shell layers':'top_shell_layers','Bottom shell layers':'bottom_shell_layers','Outer wall speed':'outer_wall_speed','Initial layer speed':'initial_layer_speed','Enable support':'enable_support','Support type':'support_type','Support style':'support_style','Tree branch diameter':'tree_support_branch_diameter','Tree tip diameter':'tree_support_tip_diameter','Tree branch distance':'tree_support_branch_distance','Top Z distance':'support_top_z_distance','Bottom Z distance':'support_bottom_z_distance','Top interface layers':'support_interface_top_layers','Support/object XY distance':'support_object_xy_distance','Brim type':'brim_type' };
     const short = printerModel.replace('Bambu Lab ','');
     const out = { type:'process', name, from:'User', inherits:'0.20mm Standard @BBL ' + short,
       print_settings_id:name, compatible_printers:[printerModel + ' 0.4 nozzle'], version:'2.9.0.93' };
@@ -1914,7 +1909,7 @@
       ['klein blue', '#1f4fa8'], ['midnight', '#1b2a4a'], ['blue', '#2f6fd6'],
       ['olive', '#6b7c3a'], ['forest green', '#2e6b3e'], ['green', '#3a9e4f'],
       ['ashen concrete', '#9aa0a6'], ['shadow storm', '#3c4148'], ['grey', '#8a929c'],
-      ['gray', '#8a929c'], ['bone white', '#e8e0d0'], ['white', '#f2.2.3'],
+      ['gray', '#8a929c'], ['bone white', '#e8e0d0'], ['white', '#f2.2.4'],
       ['black', '#161616'], ['skin tone', '#d9a37e'], ['cherry wood', '#7a3b2e'],
       ['maple', '#c8a165'], ['teak', '#a97c50'], ['oak', '#b08954'],
       ['rosewood', '#6e3b2a'], ['birch', '#d8c49a'], ['wood', '#8a5a33'],
@@ -2296,10 +2291,10 @@
     shell(`
       <h2>Printer connection</h2>
       <div class="card">
-        <label class="f">Printer IP</label><input type="text" id="sIp" value="${esc(s.printerIp)}" placeholder="192.2.3.1.x">
+        <label class="f">Printer IP</label><input type="text" id="sIp" value="${esc(s.printerIp)}" placeholder="192.2.4.1.x">
         <label class="f">Serial number</label><input type="text" id="sSerial" value="${esc(s.printerSerial)}">
         <label class="f">LAN access code</label><div style="position:relative"><input type="password" id="sCode" value="${esc(s.printerAccessCode)}" style="padding-right:52px"><button type="button" id="sCodeEye" aria-label="Show code" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--muted);font-size:20px;padding:8px">\U0001f441</button></div>
-        <label class="f">go2rtc relay IP (optional, for Live camera)</label><input type="text" id="sRelay" value="${esc(s.go2rtcIp || '')}" placeholder="192.2.3.1.x">
+        <label class="f">go2rtc relay IP (optional, for Live camera)</label><input type="text" id="sRelay" value="${esc(s.go2rtcIp || '')}" placeholder="192.2.4.1.x">
         <button class="btn" id="testPrinter">Test connection</button>
         <div id="testResult"></div>
         <button class="btn primary" id="saveSettings">Save connection</button>
@@ -2410,7 +2405,7 @@
       <p class="sub">One-time setup. This lets the app read your AMS/external slots live and catch slot/nozzle mapping mistakes before you print. Phone and printer must be on the same Wi-Fi.</p>
       <div class="card">
         <div class="small"><b>Step 1 —</b> On the printer touchscreen, tap the gear icon, then <b>Settings → LAN Only</b>. Don't turn LAN Only mode on — Enter <b>IP Address</b> and <b>LAN Code</b>:</div>
-        <label class="f">Printer IP</label><input type="text" id="cIp" value="${esc(s.printerIp)}" placeholder="192.2.3.1.x">
+        <label class="f">Printer IP</label><input type="text" id="cIp" value="${esc(s.printerIp)}" placeholder="192.2.4.1.x">
         <label class="f">LAN access code</label><div style="position:relative"><input type="password" id="cCode" value="${esc(s.printerAccessCode)}" style="padding-right:52px"><button type="button" id="cCodeEye" aria-label="Show code" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--muted);font-size:20px;padding:8px">👁</button></div>
         <div class="small" style="margin-top:16px"><b>Step 2 —</b> Still in settings, open <b>Device and Serial Number</b> and enter the serial number from the <b>Bambu Lab X2D</b> row (not the AMS, buffer, or fan rows):</div>
         <label class="f">Serial number</label><input type="text" id="cSerial" value="${esc(s.printerSerial)}">
