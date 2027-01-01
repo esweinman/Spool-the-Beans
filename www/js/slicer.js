@@ -1,6 +1,6 @@
 window.STBSlicer = {
   slice(mesh, opts) {
-    const o = Object.assign({ layerHeight:0.2, lineWidth:0.42, walls:2, infill:0.15, speed:60, density:1.24, topLayers:4, bottomLayers:3 }, opts||{});
+    const o = Object.assign({ layerHeight:0.2, lineWidth:0.42, walls:2, infill:0.15, speed:60, density:1.24, topLayers:4, bottomLayers:3, support:false, overhangArea:0, overhangMaxZ:0 }, opts||{});
     if (!mesh || !mesh.length) return null;
     if (mesh[0] && typeof mesh[0][0]==='number') { const t=[]; for(let i=0;i+2<mesh.length;i+=3)t.push([mesh[i],mesh[i+1],mesh[i+2]]); mesh=t; }
     let minZ=1e9,maxZ=-1e9; for(const tri of mesh)for(const v of tri){if(v[2]<minZ)minZ=v[2];if(v[2]>maxZ)maxZ=v[2];}
@@ -22,7 +22,9 @@ window.STBSlicer = {
       const infillPath = area>0 ? area*(solid?1:o.infill)/o.lineWidth : 0;
       pathMm += perim*o.walls + infillPath;
     }
-    const vol=pathMm*o.lineWidth*o.layerHeight, grams=vol/1000*o.density, sec=pathMm/o.speed*1.35;
+    let supportGrams=0;
+    if(o.support && o.overhangArea>0){ const supVol=o.overhangArea*Math.min(o.overhangMaxZ||30,60)*0.08; supportGrams=supVol/1000*o.density; }
+    const vol=pathMm*o.lineWidth*o.layerHeight, grams=vol/1000*o.density+supportGrams, sec=pathMm/o.speed*1.35;
     return {layers,pathMm:Math.round(pathMm),grams:Math.round(grams*10)/10,minutes:Math.round(sec/60)};
   }
 };

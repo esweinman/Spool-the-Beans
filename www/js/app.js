@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '3.1.1';
+  const APP_VERSION_FALLBACK = '3.1.2';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -783,7 +783,7 @@
     if (flags.some(f => f.id === 'overhang')) {
       const hayS = ((p && (p.objectName || '')) + ' ' + (p && p.fileName || '')).toLowerCase();
       const dispS = /(bobblehead|figure|vase|statue|toy|ornament|dragon|bust|mini|figurine)/.test(hayS);
-      const geoS = (p && p.geometry) || {};
+      const geoS = (p && p.geo) || {};
       const footS = Math.min(geoS.size ? geoS.size[0] : 0, geoS.size ? geoS.size[1] : 0);
       const heightS = geoS.size ? geoS.size[2] : 0;
       const stableFlat = footS > heightS * 2;
@@ -1296,7 +1296,7 @@
           add('Support', 'Top interface layers', get('support_interface_top_layers'), '1');
           add('Support', 'Support/object XY distance', get('support_object_xy_distance'), '0.5');
         } else {
-          add('Support', 'Tree branch diameter', get('tree_branch_diameter'), '5');
+          add('Support', 'Tree branch diameter', get('tree_support_branch_diameter'), '5');
         }
       }
     }
@@ -1385,7 +1385,7 @@
       });
       brand = labels.join('+'); rest = '';
     } else {
-      const fil = (flow.answers.filamentChoice || flow.answers.filament || flow.filamentSummary || 'Filament').replace(/\s*@.*$/,'').replace(/\s*-\s*calibrated.*$/i,'').replace(/\s+calibrated$/i,'');
+      const fil = (flow.answers.filamentPreset || flow.answers.filamentChoice || flow.answers.filament || flow.filamentSummary || 'Filament').replace(/\s*@.*$/,'').replace(/\s*-\s*calibrated.*$/i,'').replace(/\s+calibrated$/i,'');
       const parts = fil.trim().split(/\s+/);
       brand = parts[0].charAt(0).toUpperCase() + parts[0].slice(1).toLowerCase();
       rest = parts.slice(1).join('').replace(/[^A-Za-z0-9+.]/g, '') || 'Filament';
@@ -1532,6 +1532,8 @@
       ${flow.plateAdvice ? `<div class="card"><span class="tag">PLATE</span><div class="small" style="margin-top:7px">${esc(flow.plateAdvice)}<br><b>Change the plate yourself in Studio/printer — the preset can't do this.</b></div></div>` : ''}
       ${flow.nozzleAdvice ? `<div class="card"><span class="tag">NOZZLE</span><div class="small" style="margin-top:7px">${esc(flow.nozzleAdvice)}<br><b>Swap the nozzle yourself and set it in Studio — the preset can't do this.</b></div></div>` : ''}
       ${presetCardHtml()}
+      <button class="btn" id="resultsSlice">Slice — compare time & filament</button>
+      <div id="resultsSliceOut"></div>
       <div class="btnrow">
         <button class="btn primary stickySave" id="saveBtn" ${!flow.savedId && matchState().preset ? 'disabled style="opacity:.45"' : ''}>${flow.savedId ? 'Saved' : matchState().preset ? 'Already a preset' : matchState().hist ? 'Update History setup + export preset' : 'Save setup + export preset'}</button>
       </div>
@@ -1581,6 +1583,25 @@
         flow.savedId = m.hist.id; save(); toast('History setup updated'); render(); return;
       }
       saveSetup(); render();
+    };
+    const rsb = document.getElementById('resultsSlice');
+    if (rsb) rsb.onclick = () => {
+      const out = document.getElementById('resultsSliceOut');
+      const pm = flow.parsed.plateMeshes && flow.parsed.plateMeshes[flow.plateIdx || 0];
+      const mesh = pm ? pm.mesh : flow.parsed.mesh;
+      const st = flow.parsed.settings || {};
+      const lhBefore = parseFloat(st.layer_height) || 0.2;
+      const infBefore = (parseFloat(st.sparse_infill_density) || 15) / 100;
+      const lhChange = flow.changes.find(c => c.setting === 'Layer height');
+      const infChange = flow.changes.find(c => c.setting === 'Sparse infill density');
+      const lhAfter = lhChange ? parseFloat(lhChange.to) : lhBefore;
+      const infAfter = infChange ? parseFloat(infChange.to) / 100 : infBefore;
+      const geo = flow.parsed.geo || {};
+      const before = STBSlicer.slice(mesh, { layerHeight: lhBefore, infill: infBefore, walls: 2, speed: 60 });
+      const after = STBSlicer.slice(mesh, { layerHeight: lhAfter, infill: infAfter, walls: 2, speed: flow.answers.speed === 'fast' ? 80 : 60,
+        support: !!flow.answers.supports, overhangArea: geo.overhangArea || 0, overhangMaxZ: geo.overhangMaxZ || 0 });
+      const fmt = r => r ? r.layers + ' layers · ' + Math.floor(r.minutes/60) + 'h ' + (r.minutes%60) + 'm · ' + r.grams + 'g' : '—';
+      out.innerHTML = '<div class="card" style="margin-top:8px"><span class="tag">SLICED</span><div class="small" style="margin-top:7px">Before: ' + fmt(before) + '<br>After preset: ' + fmt(after) + '</div></div>';
     };
     document.getElementById('doneBtn').onclick = () => { flow = null; screen = 'home'; render(); };
   }
