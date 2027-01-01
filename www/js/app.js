@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.22.0';
+  const APP_VERSION_FALLBACK = '1.23.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1205,7 +1205,8 @@
       ${flow.slots && flow.projectFilaments.length ? `<div class="card"><span class="tag">PRINT COLORS</span>
         ${flow.projectFilaments.map((f, i) => `
           <label class="f">Project color ${i + 1}${f.colour ? ` <span class="swatch" style="background:${esc(f.colour)}"></span> ${esc(f.colour)}` : ''}</label>
-          <button class="btn" data-slotbtn="${i}" style="text-align:left">${esc(slotPickLabel(i))}</button>`).join('')}
+          <button class="btn" data-slotbtn="${i}" style="text-align:left">${esc(slotPickLabel(i))}</button>
+          ${(() => { const v=(flow.slotMap||[])[i]; if(!v||!String(v).startsWith('fil:')) return ''; const fn=v.slice(4).split('|')[0]; const pr=linkedPresetFor(fn); return pr ? `<div class="small muted">Preset: ${esc(pr.name)}${pr.flowRatio?' · flow '+esc(pr.flowRatio):''}${pr.kFactor?' · K '+esc(pr.kFactor):''}</div>` : `<div class="small" style="color:#f5c518">No calibrated preset linked for ${esc(fn)}</div>`; })()}`).join('')}
         <div class="small muted" style="margin-top:6px">Pick which loaded slot each project color prints in.</div>
       </div>` : ''}
       ${(flow.geoFlags || []).filter(f => f.id === 'too-big').map(f => `<div class="card bad"><span class="tag bad">TOO BIG</span><div class="small" style="margin-top:7px">${esc(f.text)}</div></div>`).join('')}
@@ -1689,6 +1690,14 @@
     return null;
   }
 
+  function linkedPresetFor(filName) {
+    const f = state.filaments.find(x => x.name === filName);
+    if (f && f.presetLink) return state.presets.find(x => x.name === f.presetLink) || null;
+    // Auto-link brand+type by name match
+    const base = (filName||'').toLowerCase();
+    return state.presets.find(x => x.kind === 'filament' && /calibrated/i.test(x.name) &&
+      x.name.toLowerCase().replace(/\s*@.*$/,'').replace(/\s*-\s*calibrated.*$/i,'').trim() === base) || null;
+  }
   function renderFilamentEdit() {
     const f = state.filaments.find(x => x.id === editingFilamentId);
     if (!f) { screen = 'filamentTypes'; return render(); }
@@ -1698,6 +1707,10 @@
       <label class="f">Material</label><input type="text" id="fMaterial" value="${esc(f.material)}">
       <label class="f">Color name</label><input type="text" id="fColorName" value="${esc(f.colorName || '')}">
       <label class="f">Color</label><input type="color" id="fColor" value="${esc(f.color || '#3a4652')}" style="width:100%;height:52px;background:none;border:1px solid var(--border);border-radius:14px;padding:6px">
+      <label class="f">Linked preset</label>
+      <select id="fPresetLink"><option value="">None</option>
+      ${state.presets.filter(x=>x.kind==='filament').map(x=>`<option value="${esc(x.name)}" ${(f.presetLink|| (linkedPresetFor(f.name)||{}).name)===x.name?'selected':''}>${esc(x.name)}</option>`).join('')}
+      </select>
       <button class="btn primary" id="saveFilament">Save</button>
       <button class="btn" id="deleteFilament">Delete</button>
       <button class="btn" id="backPresets">Back</button>
@@ -1714,6 +1727,7 @@
       f.material = document.getElementById('fMaterial').value.trim();
       f.color = document.getElementById('fColor').value;
       f.colorName = document.getElementById('fColorName').value.trim();
+      f.presetLink = document.getElementById('fPresetLink').value || null;
       save(); screen = 'filamentTypes'; render();
     };
     document.getElementById('deleteFilament').onclick = () => {
@@ -1906,7 +1920,7 @@
         <div class="listitem" data-filament="${f.id}" style="padding:12px 0;border-top:1px solid var(--border);display:flex;align-items:center;gap:14px">
           <span style="width:18px;height:18px;border-radius:5px;flex:none;background:${esc(f.color || '#3a4652')};border:1px solid rgba(255,255,255,.25)"></span>
           <span style="flex:1;font-weight:700">${esc(f.name)}</span>
-          <span class="muted small">${esc(f.colorName || f.material)}</span>
+          <span class="muted small">${esc(f.colorName || f.material)}${linkedPresetFor(f.name) ? ' · ' + esc(linkedPresetFor(f.name).name) : ''}</span>
         </div>`).join('')}
       </div>
       <button class="btn primary" id="addFilament">Add filament type</button>
