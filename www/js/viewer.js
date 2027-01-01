@@ -86,16 +86,16 @@ window.STBViewer = {
       } else cam = new THREE.PerspectiveCamera(35, w/h, 0.01, 100);
       cam.up.set(0,0,1); cam.position.copy(camPos); cam.lookAt(T.target);
       T.renderer.render(T.scene, cam);
-      const gs = Math.min(150, w*0.38) * (window.devicePixelRatio||1); T.renderer.autoClear = false;
+      const gs = Math.min(150, w*0.38); T.renderer.autoClear = false; T.renderer.clearDepth();
       T.renderer.setScissorTest(true);
-      T.renderer.setScissor(cv.width-gs, cv.height-gs, gs, gs);
-      T.renderer.setViewport(cv.width-gs, cv.height-gs, gs, gs);
+      T.renderer.setScissor(w-gs, h-gs, gs, gs);
+      T.renderer.setViewport(w-gs, h-gs, gs, gs);
       T.gCam.up.set(0,0,1);
       T.gCam.position.copy(camPos).sub(T.target).normalize().multiplyScalar(10);
       T.gCam.lookAt(0,0,0);
       T.renderer.render(T.gScene, T.gCam);
       T.renderer.autoClear = true; T.renderer.setScissorTest(false);
-      T.renderer.setViewport(0,0,cv.width,cv.height);
+      T.renderer.setViewport(0,0,w,h);
       return true;
     } catch(e) { return false; }
   },
