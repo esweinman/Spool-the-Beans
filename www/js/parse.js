@@ -141,7 +141,7 @@
         return paintCache[pc];
       };
       const fileCache = {};
-      const tris = [], colors = []; const objectMeshes = [];
+      const tris = [], colors = []; const objectMeshes = []; const previewTris = [], previewColors = [];
       const MAX_TRIS = 2000000;
       for (const item of items) {
         const itemStart = colors.length;
@@ -171,8 +171,9 @@
             const a = snapped[+tm[1]], b = snapped[+tm[2]], c = snapped[+tm[3]];
             if (!a || !b || !c) continue;
             if (cell && ((a[0]===b[0]&&a[1]===b[1]&&a[2]===b[2]) || (b[0]===c[0]&&b[1]===c[1]&&b[2]===c[2]) || (a[0]===c[0]&&a[1]===c[1]&&a[2]===c[2]))) continue;
-            for (const v of [a, b, c]) tris.push(applyT(applyT(v, comp.t), item.t));
             const pc = tm[4] || '';
+            for (const v of [a, b, c]) { tris.push(applyT(applyT(v, comp.t), item.t)); previewTris.push(applyT(v, comp.t)); }
+            previewColors.push(decodePaint(pc));
             colors.push(decodePaint(pc));
             if (colors.length >= MAX_TRIS) break;
           }
@@ -181,7 +182,7 @@
           objectMeshes.push({ name: objNames[item.objectid] || ('Object ' + (objectMeshes.length + 1)),
             mesh: tris.slice(itemStart * 3), colors: colors.slice(itemStart) });
       }
-      if (tris.length) out.plateMeshes.push({ mesh: tris, colors });
+      if (tris.length) out.plateMeshes.push({ mesh: previewTris, colors: previewColors });
       out.objectMeshes = objectMeshes;
     } catch (e) { out.plateMeshes = []; }
     if (out.plateMeshes.length) {
