@@ -44,6 +44,7 @@ public class UpdatePlugin extends Plugin {
             ContentValues cv = new ContentValues();
             cv.put(MediaStore.Downloads.DISPLAY_NAME, name);
             cv.put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream");
+            cv.put(MediaStore.Downloads.RELATIVE_PATH, "Download/Spool the Beans");
             Uri uri = getContext().getContentResolver().insert(
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
             if (uri == null) { call.reject("Could not create file in Downloads"); return; }

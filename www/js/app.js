@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '2.1.5';
+  const APP_VERSION_FALLBACK = '2.1.7';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -135,7 +135,7 @@
   }
 
   const ICONS = {
-    gear: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1.5.1.27 17l2.1.5.1.29.1 4.9 17 7M7 17l-2.1.5.1"/></svg>',
+    gear: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1.7.1.27 17l2.1.7.1.29.1 4.9 17 7M7 17l-2.1.7.1"/></svg>',
     home: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/></svg>',
     hist: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
     preset: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><rect x="13" y="4" width="4" height="4" rx="1"/><rect x="7" y="10" width="4" height="4" rx="1"/><rect x="15" y="16" width="4" height="4" rx="1"/></svg>',
@@ -643,12 +643,22 @@
       <button class="btn" id="cancelFlow">Cancel</button>
     `);
     const dl = document.getElementById('dlConverted');
-    if (dl) dl.onclick = () => downloadBlob(flow.converted, flow.parsed.fileName.replace(/\.3mf$/i, '') + '-' + state.settings.printerModel.replace(/^Bambu Lab /, '').replace(/\s+/g, '') + '.3mf');
+    if (dl) dl.onclick = () => { const nm = flow.parsed.fileName.replace(/\.3mf$/i, '') + '-' + state.settings.printerModel.replace(/^Bambu Lab /, '').replace(/\s+/g, '') + '.3mf'; downloadPopup(nm); flow.dlDone = true; downloadBlob(flow.converted, nm); };
     bindPlateSwitcher();
     document.getElementById('continueFlow').onclick = () => { flow.step = 'questions'; render(); };
     document.getElementById('cancelFlow').onclick = () => { flow = null; screen = 'home'; render(); };
   }
 
+  function downloadPopup(name) {
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:120;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:18px';
+    ov.innerHTML = `<div class="card" style="width:100%;max-width:440px;margin:0;background:#151d24">
+      <b>Downloading 3MF</b>
+      <div class="small" style="margin-top:8px">${esc(name)}<br><br>Saving to <b>Downloads/Spool the Beans</b> in your files.</div>
+      <button class="btn primary" id="dlPopOk" style="margin-top:14px">OK</button></div>`;
+    document.body.appendChild(ov);
+    ov.onclick = e => { if (e.target === ov || e.target.id === 'dlPopOk') ov.remove(); };
+  }
   async function downloadBlob(blob, name) {
     const plugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AppUpdate;
     if (plugin && plugin.saveFileStart) {
@@ -663,7 +673,7 @@
           await plugin.saveFileChunk({ data: btoa(bin) });
         }
         await plugin.saveFileEnd();
-        toast('Saved to Downloads: ' + name); return;
+        toast('Saved to Downloads/Spool the Beans: ' + name); return;
       } catch (e) { toast('Save failed: ' + (e.message || e)); return; }
     }
     const a = document.createElement('a');
@@ -689,23 +699,11 @@
     const p = flow.parsed;
     const fileSaysFilament = p && flow.projectFilaments.length && flow.projectFilaments.some(f => f.type);
     if (!fileSaysFilament) qs.push({ id: 'filament', q: 'What filament, and how many?', type: 'filament' });
-    else qs.push({ id: 'filamentCountQ', q: 'How many filaments are you printing with?', type: 'choice',
-      options: [1,2,3,4].map(n => ({ v: String(n), label: n + (n===1?' filament':' filaments'),
-        sub: n === flow.projectFilaments.length ? 'What the file lists' : '', rec: n === 1 })) });
+    else qs.push({ id: 'filamentChoice', q: 'Choose filament preset', type: 'filamentChoice' });
     const flags = p ? STBParse.geometryFlags(p.geo, printer().buildVolume) : [];
     flow.geoFlags = flags;
     const geo = p && p.geo;
     const maxDim = geo ? Math.max(...geo.size) : 0;
-    if (flags.some(f => f.id === 'overhang')) {
-      const hayS = ((p && (p.objectName || '')) + ' ' + (p && p.fileName || '')).toLowerCase();
-      const dispS = /(bobblehead|figure|vase|statue|toy|ornament|dragon|bust|mini|figurine)/.test(hayS);
-      const slim = dispS || maxDim < 80;
-      const rec = slim ? 'tree-slim' : 'tree-standard';
-      qs.push({ id: 'supports', q: 'Supports are needed. Which kind?', type: 'supports', options: [
-        { v: 'tree-standard', label: 'Tree — standard', sub: slim ? 'More stability' : 'Large/heavy overhangs — standard holds', rec: rec === 'tree-standard' },
-        { v: 'tree-slim', label: 'Tree — slim', sub: slim ? 'Detailed/small part — slim breaks away cleaner' : 'Easier to break away', rec: rec === 'tree-slim' },
-] });
-    }
     if (flags.some(f => ['flat', 'tall', 'thin'].includes(f.id))) {
       const rec = flags.some(f => f.id === 'flat') ? 'outer' : 'auto';
       qs.push({ id: 'brim', q: 'Brim?', type: 'choice', options: [
@@ -746,9 +744,9 @@
     flow.nozzleAdvice = '';
     flow.plateAdvice = '';
     flow.extraAdvice = [];
-    const nColors = (flow.projectFilaments || []).length;
+    const nColors = flow.answers.filamentCount || 1;
     if (nColors > 1)
-      flow.extraAdvice.push(['COLOR CHANGES', nColors + ' colors = a purge at every color boundary on every layer. Put the least-used color on the auxiliary/external nozzle (Preview → Regroup filament) to cut changes, or print single-color and paint.']);
+      flow.extraAdvice.push(['COLOR CHANGES', nColors + ' colors = a purge at every color boundary on every layer. Put the least-used color on the auxiliary/external nozzle (Preview \u2192 Regroup filament) to cut changes, or print single-color and paint.']);
     if (functionalPart)
       flow.extraAdvice.push(['STRENGTH', 'Functional part: Strength tab → Wall loops 3-4. Walls carry the load, infill mostly does not — extra walls beat extra infill %.']);
     const size = geo ? geo.size : null;
@@ -771,7 +769,16 @@
       { v: 'standard', label: 'Standard', rec: speedRec === 'standard' },
       { v: 'fast', label: 'Fast — functional part', rec: speedRec === 'fast' },
       { v: 'fine', label: 'Slow — fine detail', sub: detailed ? 'Detailed model — ' + Math.round(triCount / 1000) + 'k triangles' : '', rec: speedRec === 'fine' }] });
-    qs.push({ id: 'filamentChoice', q: 'Choose filament', type: 'filamentChoice' });
+    if (flags.some(f => f.id === 'overhang')) {
+      const hayS = ((p && (p.objectName || '')) + ' ' + (p && p.fileName || '')).toLowerCase();
+      const dispS = /(bobblehead|figure|vase|statue|toy|ornament|dragon|bust|mini|figurine)/.test(hayS);
+      const slim = dispS || maxDim < 80;
+      const rec = slim ? 'tree-slim' : 'tree-standard';
+      qs.push({ id: 'supports', q: 'Supports are needed. Which kind?', type: 'supports', options: [
+        { v: 'tree-standard', label: 'Tree — standard', sub: slim ? 'More stability' : 'Large/heavy overhangs — standard holds', rec: rec === 'tree-standard' },
+        { v: 'tree-slim', label: 'Tree — slim', sub: slim ? 'Detailed/small part — slim breaks away cleaner' : 'Easier to break away', rec: rec === 'tree-slim' },
+] });
+    }
     return qs;
   }
 
@@ -954,7 +961,7 @@
       flow.qi++; render();
     };
     $app.querySelectorAll('[data-fil]').forEach(b => b.onclick = () => {
-      flow.answers.filamentChoice = b.dataset.fil;
+      flow.answers.filamentChoice = b.dataset.fil; flow.answers.filamentCount = 1; flow.projectFilaments = flow.projectFilaments.slice(0,1);
       flow.answers.filament = b.dataset.fil;
       flow.answers.filamentPreset = b.dataset.preset || '';
       flow.qi++; render();
@@ -968,6 +975,7 @@
     if (filListNext) filListNext.onclick = () => {
       flow.answers.filamentChoice = document.getElementById('qFilChoice').value;
       flow.answers.filament = flow.answers.filamentChoice;
+      flow.answers.filamentCount = 1; flow.projectFilaments = flow.projectFilaments.slice(0,1);
       flow.qi++; render();
     };
     const filRecBtn = document.getElementById('filRecBtn');
@@ -1245,7 +1253,7 @@
   }
 
   function suggestedPresetName() {
-    // Multiple calibrations: list each type, e.g. Skin+PLA2.1.5.4-Slow-TreeSlim
+    // Multiple calibrations: list each type, e.g. Skin+PLA2.1.7.4-Slow-TreeSlim
     const filNames = [...new Set((flow.slotMap||[]).filter(v=>v&&String(v).startsWith('fil:')).map(v=>v.slice(4).split('|')[0]))];
     let brand, rest;
     if (filNames.length > 1) {
@@ -1389,14 +1397,13 @@
         ${g.items.map(c => `<div class="row"><span>${esc(c.setting)}</span><span class="v">${c.from ? `<span class="muted">${esc(c.from)} →</span> ` : ''}${esc(c.to)}</span></div>`).join('')}
         </div>`).join('')
         : '<div class="card">No changes needed from your answers.</div>'}
-      ${(flow.extraAdvice || []).map(a => `<div class="card"><span class="tag">${esc(a[0])}</span><div class="small" style="margin-top:7px">${esc(a[1])}</div></div>`).join('')}
+      ${(flow.extraAdvice || []).filter(a => a[0] !== 'COLOR CHANGES' || (flow.answers.filamentCount || 1) > 1).map(a => `<div class="card"><span class="tag">${esc(a[0])}</span><div class="small" style="margin-top:7px">${esc(a[0] === 'COLOR CHANGES' ? (flow.answers.filamentCount + ' colors = a purge at every color boundary on every layer. Put the least-used color on the auxiliary/external nozzle (Preview \u2192 Regroup filament) to cut changes, or print single-color and paint.') : a[1])}</div></div>`).join('')}
       ${flow.plateAdvice ? `<div class="card"><span class="tag">PLATE</span><div class="small" style="margin-top:7px">${esc(flow.plateAdvice)}</div></div>` : ''}
       ${flow.nozzleAdvice ? `<div class="card"><span class="tag">NOZZLE</span><div class="small" style="margin-top:7px">${esc(flow.nozzleAdvice)}</div></div>` : ''}
       ${presetCardHtml()}
-      ${flow.converted ? '<button class="btn" id="dlConverted2">Download converted 3MF</button>' : ''}
       <div class="btnrow">
         <button class="btn" id="copyBtn">Copy settings</button>
-        <button class="btn primary stickySave" id="saveBtn" ${!flow.savedId && matchState().preset ? 'disabled style="opacity:.45"' : ''}>${flow.savedId ? 'Saved' : matchState().preset ? 'Already a preset' : matchState().hist ? 'Update History setup' : 'Save setup'}</button>
+        <button class="btn primary stickySave" id="saveBtn" ${!flow.savedId && matchState().preset ? 'disabled style="opacity:.45"' : ''}>${flow.savedId ? 'Saved' : matchState().preset ? 'Already a preset' : matchState().hist ? 'Update History setup + download 3MF' : 'Save setup + download 3MF'}</button>
       </div>
       <button class="btn" id="resultsBack">Back</button>
       <button class="btn" id="doneBtn">Done</button>
@@ -1407,7 +1414,10 @@
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     const dl = document.getElementById('dlConverted2');
-    if (dl) dl.onclick = () => downloadBlob(flow.converted, flow.parsed.fileName.replace(/\.3mf$/i, '') + '-' + state.settings.printerModel.replace(/^Bambu Lab /, '').replace(/\s+/g, '') + '.3mf');
+    if (dl) dl.onclick = () => { const nm = flow.parsed.fileName.replace(/\.3mf$/i, '') + '-' + state.settings.printerModel.replace(/^Bambu Lab /, '').replace(/\s+/g, '') + '.3mf';
+      downloadPopup(nm); flow.dlDone = true; downloadBlob(flow.converted, nm);
+      const sb = document.getElementById('saveBtn');
+      if (sb && !matchState().preset) { sb.disabled = false; sb.style.opacity = ''; sb.textContent = flow.savedId ? 'Saved' : matchState().hist ? 'Update History setup' : 'Save setup'; } };
     $app.querySelectorAll('[data-slotbtn]').forEach(b => b.onclick = () => openSlotPicker(+b.dataset.slotbtn));
     const rb = document.getElementById('resultsBack');
     if (rb) rb.onclick = () => { flow.step = 'questions'; flow.qi = flow.plan.length - 1; render(); };
@@ -1416,6 +1426,7 @@
       catch (e) { toast('Copy failed on this device'); }
     };
     document.getElementById('saveBtn').onclick = async () => {
+      downloadPopup(suggestedPresetName().toLowerCase() + '-' + flow.parsed.fileName.replace(/\.3mf$/i, '').toLowerCase() + '.3mf');
       // Save updated 3MF with changes baked in
       try {
         const KEY = { 'Layer height':'layer_height','Ironing':'ironing_type','Sparse infill density':'sparse_infill_density','Sparse infill pattern':'sparse_infill_pattern','Top shell layers':'top_shell_layers','Bottom shell layers':'bottom_shell_layers','Outer wall speed':'outer_wall_speed','Initial layer speed':'initial_layer_speed','Enable support':'enable_support','Support type':'support_type','Support style':'support_style','Tree branch diameter':'tree_support_branch_diameter','Tree tip diameter':'tree_support_tip_diameter','Tree branch distance':'tree_support_branch_distance','Top Z distance':'support_top_z_distance','Bottom Z distance':'support_bottom_z_distance','Top interface layers':'support_top_interface_layers','Support/object XY distance':'support_object_xy_distance','Brim type':'brim_type' };
@@ -2043,7 +2054,7 @@
 <p><b>8. Monitor Your Printer</b><br>Use the Live tab to view your printer's camera, temperatures, print progress, and active filament slot in real time.</p></div></div>
           <p><b>Import your filament list</b><br>Settings \u2192 Filament types owned \u2192 Add .csv. Two columns: Brand and filament, Color name. One filament per row. This replaces your previous list.</p>
           <p><b>Import a filament preset</b><br>Settings \u2192 Filament presets \u2192 Import preset file (.json). Use the .json exported from Bambu Studio. Name it with \u201cCalibrated\u201d and the app recommends it automatically.</p>
-          <p><b>Your updated 3MF</b><br>When you Save a setup to History, the updated 3MF downloads to your phone's Downloads folder, named preset-file.3mf (e.g. sunlu-pla+2.1.5.4-slow-toolbox.3mf).</p>
+          <p><b>Your updated 3MF</b><br>When you Save a setup to History, the updated 3MF downloads to your phone's Downloads folder, named preset-file.3mf (e.g. sunlu-pla+2.0-0.4-slow-toolbox.3mf).</p>
           <p><b>Add it to the slicer</b><br>Open Bambu Studio \u2192 File \u2192 Open Project (Ctrl+O) \u2192 pick the downloaded .3mf. Don't use Import \u2014 that loads geometry only and drops the settings. Confirm the plate and filament mapping, then slice.</p>
         </div>
       </div>
