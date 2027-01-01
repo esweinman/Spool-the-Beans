@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.23.0';
+  const APP_VERSION_FALLBACK = '1.24.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1085,12 +1085,25 @@
   }
 
   function suggestedPresetName() {
-    const fil = flow.answers.filamentChoice || flow.answers.filament || flow.filamentSummary || 'Filament';
-    const parts = fil.trim().split(/\s+/);
-    const brand = parts[0].charAt(0).toUpperCase() + parts[0].slice(1).toLowerCase();
-    const rest = parts.slice(1).join('').replace(/[^A-Za-z0-9+.]/g, '') || 'Filament';
+    // Multiple calibrations: list each type, e.g. Skin+PLA2.0-0.4-Slow-TreeSlim
+    const filNames = [...new Set((flow.slotMap||[]).filter(v=>v&&String(v).startsWith('fil:')).map(v=>v.slice(4).split('|')[0]))];
+    let brand, rest;
+    if (filNames.length > 1) {
+      const labels = filNames.map(n => {
+        const pr = linkedPresetFor(n);
+        const src = pr ? pr.name.replace(/\s*@.*$/,'').replace(/\s*-\s*calibrated.*$/i,'') : n;
+        const pp = src.trim().split(/\s+/);
+        return pp.length > 1 ? pp.slice(1).join('').replace(/[^A-Za-z0-9+.]/g,'') : pp[0];
+      });
+      brand = labels.join('+'); rest = '';
+    } else {
+      const fil = flow.answers.filamentChoice || flow.answers.filament || flow.filamentSummary || 'Filament';
+      const parts = fil.trim().split(/\s+/);
+      brand = parts[0].charAt(0).toUpperCase() + parts[0].slice(1).toLowerCase();
+      rest = parts.slice(1).join('').replace(/[^A-Za-z0-9+.]/g, '') || 'Filament';
+    }
     const nozzle = (state.settings.nozzle || '0.4').replace(/[^0-9.]/g, '') || '0.4';
-    const speed = flow.answers.speed === 'fast' ? 'Fast' : flow.answers.speed === 'fine' ? 'Fine' : 'Standard';
+    const speed = flow.answers.speed === 'fast' ? 'Fast' : flow.answers.speed === 'fine' ? 'Slow' : 'Standard';
     const sup = flow.answers.supports === 'tree-slim' ? '-TreeSlim'
       : flow.answers.supports ? '-TreeStandard' : '';
     const brim = flow.answers.brim && flow.answers.brim !== 'none' ? '-Brim' : '';
@@ -1098,7 +1111,7 @@
       ? ((state.filaments.find(f => f.name === flow.answers.supportInterface) || {}).material || '')
       : '';
     const iface = ifaceMat ? `-${ifaceMat}Interface` : '';
-    return `${brand}-${rest}-${nozzle}-${speed}${sup}${brim}${iface}`;
+    return rest ? `${brand}-${rest}-${nozzle}-${speed}${sup}${brim}${iface}` : `${brand}-${nozzle}-${speed}${sup}${brim}${iface}`;
   }
 
   function matchState() {
