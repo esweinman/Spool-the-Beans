@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.47.0';
+  const APP_VERSION_FALLBACK = '1.48.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1445,23 +1445,17 @@
               <div style="font-size:24px;font-weight:800;margin-top:4px">${Math.round(t.bed || 0)}°</div>
               <div class="muted small">target ${Math.round(t.bedTarget || 0)}°</div></div>
           </div>`;
-        // Slots in use: mapped slots from current setup, else printer's active tray
+        // Slots in use: printer's active tray only (tray_now; 254/255 = external/none)
         let inUse = [];
-        if (flow && flow.slotMap && flow.slotMap.length) {
-          inUse = [...new Set(flow.slotMap.filter(Boolean))]
-            .map(l => res.slots.find(x => x.label === l)).filter(Boolean);
-        }
-        if (!inUse.length) {
-          const latest = state.history.find(h => h.slotMap && h.slotMap.length);
-          if (latest) inUse = [...new Set(latest.slotMap.filter(Boolean))]
-            .map(l => res.slots.find(x => x.label === l)).filter(Boolean);
-        }
-        if (!inUse.length && res.trayNow !== '' && res.trayNow !== '255') {
-          const idx = parseInt(res.trayNow, 10);
-          const active = !isNaN(idx) ? res.slots[idx] : null;
-          if (active) inUse = res.slots.filter(x => !x.empty &&
-            ((x.type || '').toUpperCase() === (active.type || '').toUpperCase()));
-          if (!inUse.length && active) inUse = [active];
+        if (res.trayNow !== '' && res.trayNow !== '255') {
+          if (res.trayNow === '254') {
+            const ext = res.slots.find(x => x.external && !x.empty);
+            if (ext) inUse = [ext];
+          } else {
+            const idx = parseInt(res.trayNow, 10);
+            const active = !isNaN(idx) ? res.slots.filter(x => !x.empty)[idx] || res.slots[idx] : null;
+            if (active) inUse = [active];
+          }
         }
         const pr = res.progress || {};
         const progEl = document.getElementById('camProgress');
@@ -2001,18 +1995,32 @@
     if (changed) save();
     shell(`
       <h2>Filament types owned</h2>
+      ${(() => { const groups = {}; state.filaments.forEach(f => { (groups[f.name] = groups[f.name] || []).push(f); });
+        return Object.entries(groups).map(([name, list]) => `
       <div class="card">
-        ${state.filaments.map(f => `
+        <div class="listitem" data-group="${esc(name)}" style="display:flex;align-items:center;gap:10px;cursor:pointer">
+          <span style="flex:1;font-weight:800">${esc(name)}</span>
+          <span class="muted small">${list.length} color${list.length>1?'s':''}${linkedPresetFor(name) ? ' \u00b7 ' + esc(linkedPresetFor(name).name) : ''}</span>
+          <span data-arrow>\u25b8</span>
+        </div>
+        <div data-group-body style="display:none">
+        ${list.map(f => `
         <div class="listitem" data-filament="${f.id}" style="padding:12px 0;border-top:1px solid var(--border);display:flex;align-items:center;gap:14px">
           <span style="width:18px;height:18px;border-radius:5px;flex:none;background:${esc(f.color || '#3a4652')};border:1px solid rgba(255,255,255,.25)"></span>
-          <span style="flex:1;font-weight:700">${esc(f.name)}</span>
-          <span class="muted small">${esc(f.colorName || f.material)}${linkedPresetFor(f.name) ? ' · ' + esc(linkedPresetFor(f.name).name) : ''}</span>
+          <span style="flex:1;font-weight:700">${esc(f.colorName || f.material)}</span>
         </div>`).join('')}
-      </div>
+        </div>
+      </div>`).join(''); })()}
       <button class="btn primary" id="addFilament">Add filament type</button>
       <button class="btn" id="addCsv">Add .csv</button>
       <button class="btn" id="backSettings">Back</button>
     `);
+    $app.querySelectorAll('[data-group]').forEach(c => c.onclick = () => {
+      const bodyEl = c.parentElement.querySelector('[data-group-body]');
+      const open = bodyEl.style.display !== 'none';
+      bodyEl.style.display = open ? 'none' : 'block';
+      c.querySelector('[data-arrow]').textContent = open ? '\u25b8' : '\u25be';
+    });
     $app.querySelectorAll('[data-filament]').forEach(c => c.onclick = () => { editingFilamentId = c.dataset.filament; screen = 'filamentEdit'; render(); });
     document.getElementById('addFilament').onclick = () => {
       const f = { id: uid(), name: '', material: 'PLA', color: '#14b8a6' };
