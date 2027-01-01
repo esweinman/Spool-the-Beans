@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '2.2.8';
+  const APP_VERSION_FALLBACK = '3.0.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -90,7 +90,8 @@
           { tab: 'Speed', setting: 'Initial layer speed', from: '50 mm/s', to: '60 mm/s' }
         ], linkedSetups: [] }
     ],
-    history: []
+    history: [],
+    learning: []
   });
 
   let state;
@@ -105,6 +106,14 @@
     state.settings.printerFeatures = match
       ? { bambu: !!match.bambu, ams: !!match.ams, dual: !!match.dual }
       : { bambu: /bambu/i.test(state.settings.printerModel || ''), ams: /bambu/i.test(state.settings.printerModel || ''), dual: /x2d|h2d|h2c/i.test(state.settings.printerModel || '') };
+  }
+  if (!Array.isArray(state.learning)) state.learning = [];
+  if (!state.learningSeeded) {
+    state.learningSeeded = true;
+    for (const pr of (state.presets || []).filter(x => x.kind === 'process' && x.status === 'proven'))
+      if (!state.learning.some(r => r.presetName === pr.name))
+        state.learning.push({ date: pr.date || '', outcome: 'success', filament: pr.filament || '',
+          presetName: pr.name, failureReason: '', changes: (pr.changes || []).map(c => ({ tab: c.tab, setting: c.setting, to: c.to })) });
   }
   let saveTimer=null; const save = () => { clearTimeout(saveTimer); saveTimer=setTimeout(()=>{ try{localStorage.setItem('stb-state', JSON.stringify(state));}catch(e){} }, 150); };
 
@@ -735,7 +744,7 @@
     // Nozzle advice: only when a swap clearly pays off.
     flow.nozzleAdvice = '';
     flow.plateAdvice = '';
-    flow.extraAdvice = [];
+    flow.extraAdvice = learningAdvice(a.filamentChoice || '');
     const nColors = flow.answers.filamentCount || 1;
     if (nColors > 1)
       flow.extraAdvice.push(['COLOR CHANGES', nColors + ' colors = a purge at every color boundary on every layer. Put the least-used color on the auxiliary/external nozzle (Preview \u2192 Regroup filament) to cut changes, or print single-color and paint.']);
@@ -941,8 +950,8 @@
     };
     $app.querySelectorAll('.opt[data-v]').forEach(b => b.onclick = () => {
       flow.answers[q.id] = b.dataset.v;
-      if (q.id === 'failureFix' && flow.redoFrom) {
-        const opt = (FAILURE_FIXES[flow.redoFrom.failureReason] || [])[Number(b.dataset.v)];
+      if (q.id.startsWith('failureFix') && flow.redoFrom) {
+        const opt = (FAILURE_FIXES[q.reason || flow.redoFrom.failureReason] || [])[Number(b.dataset.v)];
         if (opt && opt.outside) {
           flow.redoFrom.outsidePending = { instruction: opt.instruction, round: Number(b.dataset.v) };
           save(); viewingSetupId = flow.redoFrom.id; screen = 'setup'; render(); return;
@@ -1192,12 +1201,17 @@
     if (flow.pastSetup && (a.past === 'same' || a.past === 'adjust')) {
       for (const c of flow.pastSetup.changes || []) changes.push({ ...c });
       if (a.past === 'adjust' && flow.pastSetup.outcome === 'failed') {
-        const opts = FAILURE_FIXES[flow.pastSetup.failureReason] || [];
-        const chosen = opts[a.failureFix != null ? Number(a.failureFix) : 0];
-        if (chosen) for (const f of chosen.changes) {
-          const ex = changes.find(c => c.setting === f.setting);
-          if (ex) ex.to = f.to; else changes.push({ tab: f.tab, setting: f.setting, from: '', to: f.to });
-        }
+        const reasons = (flow.pastSetup.failureReasons && flow.pastSetup.failureReasons.length)
+          ? flow.pastSetup.failureReasons : [flow.pastSetup.failureReason].filter(Boolean);
+        reasons.forEach((r, ri) => {
+          const opts = FAILURE_FIXES[r] || [];
+          const pick = a['failureFix' + ri] != null ? a['failureFix' + ri] : a.failureFix;
+          const chosen = opts[pick != null ? Number(pick) : 0];
+          if (chosen) for (const f of chosen.changes) {
+            const ex = changes.find(c => c.setting === f.setting);
+            if (ex) ex.to = f.to; else changes.push({ tab: f.tab, setting: f.setting, from: '', to: f.to });
+          }
+        });
       }
     }
 
@@ -1688,6 +1702,32 @@
     downloadBlob(new Blob([JSON.stringify(out, null, 4)], { type:'application/json' }), cleanName(name) + '.json');
     toast('Preset exported — Studio: File > Import > Import Configs');
   }
+  // ---------- Learning database (on-phone) ----------
+  function recordLearning(setup, outcome) {
+    const rec = { date: new Date().toISOString().slice(0,10), outcome,
+      filament: setup.filamentSummary || '', presetName: setup.presetName || setup.title || '',
+      failureReason: setup.failureReason || '',
+      conditions: (setup.changes || []).length,
+      changes: (setup.changes || []).map(c => ({ tab: c.tab, setting: c.setting, to: c.to })) };
+    const key = rec.presetName + '|' + outcome + '|' + rec.failureReason;
+    state.learning = state.learning.filter(r => (r.presetName + '|' + r.outcome + '|' + r.failureReason) !== key);
+    state.learning.push(rec);
+  }
+  function learningAdvice(filamentName) {
+    const out = [];
+    const rel = state.learning.filter(r => !filamentName ||
+      (r.filament && filamentName && r.filament.toLowerCase().includes(filamentName.split(' ')[0].toLowerCase())));
+    const fails = rel.filter(r => r.outcome === 'failed' && r.failureReason);
+    const wins = rel.filter(r => r.outcome === 'success');
+    for (const f of fails.filter(r => (r.conditions || 0) <= 6)) {
+      const fix = (FAILURE_FIXES[f.failureReason] || [])[0];
+      if (fix) out.push(['LEARNED — PREVENT ' + f.failureReason.toUpperCase(),
+        'This failed before with ' + (f.filament || 'this filament') + '. Prevention: ' + fix.label + '.']);
+    }
+    if (wins.length) out.push(['LEARNED — PROVEN',
+      wins.length + ' successful print(s) with this filament. Proven settings are reused in recommendations.']);
+    return out;
+  }
   // ---------- History / setup detail ----------
   function renderHistory() {
     shell(`<h2>History</h2><p class="sub">Saved setups. Mark outcomes so reprints learn from them.</p>
@@ -1719,6 +1759,7 @@
     document.getElementById('exportSetup').onclick = () => exportProcessPreset(s.presetName || s.title, s.changes, state.settings.printerModel);
     const setOutcome = outcome => {
       s.outcome = outcome;
+      recordLearning(s, outcome);
       if (outcome === 'success' && !s.presetId && s.presetName) {
         let preset = state.presets.find(x => x.name === s.presetName);
         if (!preset) {
@@ -1771,8 +1812,10 @@
   }
 
   function failFormHtml(s) {
-    return `<div class="card"><label class="f">What happened?</label>
-      <select id="failReason">${Object.keys(FAILURE_FIXES).map(r => `<option ${s.failureReason === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>
+    const checked = s.failureReasons || (s.failureReason ? [s.failureReason] : []);
+    return `<div class="card"><label class="f">What happened? (check all that apply)</label>
+      ${Object.keys(FAILURE_FIXES).map(r => `<label style="display:flex;gap:10px;align-items:center;padding:7px 0"><input type="checkbox" class="failCheck" value="${esc(r)}" ${checked.includes(r) ? 'checked' : ''} style="width:20px;height:20px"><span>${esc(r)}</span></label>`).join('')}
+      <div id="confirmArea"></div>
       <label class="f">Notes</label>
       <textarea id="failNote" placeholder="What you saw">${esc(s.failureNote || '')}</textarea>
       <button class="btn primary" id="saveFail">Save failure info</button>
@@ -1783,14 +1826,15 @@
   function bindFailForm(s) {
     const b = document.getElementById('saveFail');
     if (!b) return;
+    const readChecks = () => [...document.querySelectorAll('.failCheck:checked')].map(x => x.value);
     b.onclick = () => {
-      s.failureReason = document.getElementById('failReason').value;
+      s.failureReasons = readChecks(); s.failureReason = s.failureReasons[0] || '';
       s.failureNote = document.getElementById('failNote').value.trim();
       if (s.presetId) {
         const preset = state.presets.find(p => p.id === s.presetId);
         if (preset) preset.status = 'failed';
       }
-      save(); toast('Failure recorded'); render();
+      recordLearning(s, 'failed'); save(); toast('Failure recorded'); render();
     };
     const od = document.getElementById('outsideDone');
     if (od) od.onclick = () => {
@@ -1800,8 +1844,31 @@
     };
     const redo = document.getElementById('redoWalk');
     if (redo) redo.onclick = () => {
-      s.failureReason = document.getElementById('failReason').value;
+      const prev = s.failureReasons || (s.failureReason ? [s.failureReason] : []);
+      const now = readChecks();
       s.failureNote = document.getElementById('failNote').value.trim();
+      const unchecked = prev.filter(r => !now.includes(r));
+      if (unchecked.length && !s.confirmDone) {
+        const area = document.getElementById('confirmArea');
+        area.innerHTML = unchecked.map(r => `<div class="card" style="margin-top:10px"><b>${esc(r)}</b> — now successful?
+          <div class="btnrow" style="margin-top:8px"><button class="btn" data-confirm-ok="${esc(r)}">Successful</button>
+          <button class="btn" data-confirm-bad="${esc(r)}">Still unsuccessful</button></div></div>`).join('');
+        let remaining = unchecked.length;
+        const finish = () => { if (--remaining <= 0) { s.confirmDone = true; s.failureReasons = now; s.failureReason = now[0] || ''; save(); startRedo(s, 0); } };
+        area.querySelectorAll('[data-confirm-ok]').forEach(btn => btn.onclick = () => {
+          recordLearning({ ...s, failureReason: btn.dataset.confirmOk }, 'success');
+          btn.closest('.card').innerHTML = '<b>' + esc(btn.dataset.confirmOk) + '</b> — marked successful, settings locked proven.';
+          save(); finish();
+        });
+        area.querySelectorAll('[data-confirm-bad]').forEach(btn => btn.onclick = () => {
+          if (!now.includes(btn.dataset.confirmBad)) now.push(btn.dataset.confirmBad);
+          btn.closest('.card').innerHTML = '<b>' + esc(btn.dataset.confirmBad) + '</b> — re-added to walkthrough.';
+          finish();
+        });
+        return;
+      }
+      s.confirmDone = false;
+      s.failureReasons = now; s.failureReason = now[0] || '';
       save(); startRedo(s, 0);
     };
   }
@@ -1812,12 +1879,12 @@
         warnings: [], slots: null, slotsError: null, changes: [], alreadyRight: [],
         converted: null, projectFilaments: s.projectFilaments || [], pastSetup: s, pastChecked: true,
         savedId: null, geoFlags: [], updateName: base + '-update' + n, redoFrom: s };
-      const allOpts = FAILURE_FIXES[s.failureReason] || [];
+      const reasons = (s.failureReasons && s.failureReasons.length) ? s.failureReasons : [s.failureReason].filter(Boolean);
       flow.fixRound = round;
-      flow.plan = [{ id: 'failureFix', type: 'choice',
-        q: 'Fix for: ' + s.failureReason + (round ? ' (step ' + (round + 1) + ')' : ''),
-        options: allOpts.slice(round).map((o, i) => ({ v: String(round + i), label: o.label, rec: i === 0 })) }];
-      if (!flow.plan[0].options.length) flow.plan = [];
+      flow.plan = reasons.map((r, ri) => ({ id: 'failureFix' + ri, type: 'choice', reason: r,
+        q: 'Fix for: ' + r + (round ? ' (step ' + (round + 1) + ')' : ''),
+        options: (FAILURE_FIXES[r] || []).slice(round).map((o, i) => ({ v: String(round + i), label: o.label, rec: i === 0 })) }))
+        .filter(q => q.options.length);
       screen = 'flow'; render();
   }
 
@@ -2165,7 +2232,7 @@
       <div class="card" data-no-collapse="1">
         <div id="readmeHead" style="display:flex;align-items:center;cursor:pointer"><span class="tag">README</span><span style="flex:1"></span><span id="readmeArrow"></span></div>
         <div id="readmeBody" style="display:none" class="small">
-          <p><b>How It Works</b></p>
+          <p><b>How It Works</b></p><p>The app learns from your successes and failures and only gets better the more you use it. Mark every print outcome in History.</p>
 <div class="card" data-no-collapse="1" style="background:rgba(255,255,255,.04)"><div class="partHead" style="display:flex;cursor:pointer"><b>Part 1 — Print Preparation &amp; Optimization</b><span style="flex:1"></span><span class="partArrow"></span></div><div class="partBody" style="display:none">
 <p><b>1. Upload Your Model</b><br>Upload a 3MF or STL file, preview your model, and select the plate you want to print.</p>
 <p><b>2. Analyze Your Print</b><br>The app evaluates your model's printing requirements against your printer, nozzle, build plate, filament, and standard slicer presets.</p>
@@ -2174,7 +2241,7 @@
 <p><b>5. Save &amp; Print</b><br>Save your setup to History and download the updated 3MF with your settings already applied. Open it in your slicer, confirm the preset mapping, and slice.</p>
 </div></div><div class="card" data-no-collapse="1" style="background:rgba(255,255,255,.04)"><div class="partHead" style="display:flex;cursor:pointer"><b>Part 2 — Print Results &amp; Continuous Learning</b><span style="flex:1"></span><span class="partArrow"></span></div><div class="partBody" style="display:none">
 <p><b>6. Record Your Results</b><br>After printing, select your saved setup in History and record the outcome.<br>• Successful — Moves your setup to Presets, permanently saving it for future use.<br>• Failed — Record what went wrong and provide additional notes.<br>• Not Marked — The print outcome has not been recorded.</p>
-<p><b>7. Learn From Every Print</b><br>The app uses your successes and failures to refine future recommendations, building a personalized library of proven presets.<br>Select Reprint with learning applied to retry a print with recommendations adjusted based on previous results.</p>
+<p><b>7. Learn From Every Print</b><br>The app uses your successes and failures to refine future recommendations, building a personalized library of proven presets.<br>Failed setups offer a redo walkthrough with fix choices. The app learns from your successes and failures and only gets better the more you use it — mark every outcome in History.</p>
 <p><b>8. Monitor Your Printer</b><br>Use the Live tab to view your printer's camera, temperatures, print progress, and active filament slot in real time.</p></div></div>
           <p><b>Import your filament list</b><br>Settings \u2192 Filament types owned \u2192 Add .csv. Two columns: Brand and filament, Color name. One filament per row. This replaces your previous list.</p>
           <p><b>Import a filament preset</b><br>Settings \u2192 Filament presets \u2192 Import preset file (.json). Use the .json exported from Bambu Studio. Name it with \u201cCalibrated\u201d and the app recommends it automatically.</p>
