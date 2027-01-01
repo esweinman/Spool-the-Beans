@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '2.1.0';
+  const APP_VERSION_FALLBACK = '2.1.1';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1173,7 +1173,7 @@
   }
 
   function suggestedPresetName() {
-    // Multiple calibrations: list each type, e.g. Skin+PLA2.1.0.4-Slow-TreeSlim
+    // Multiple calibrations: list each type, e.g. Skin+PLA2.1.1.4-Slow-TreeSlim
     const filNames = [...new Set((flow.slotMap||[]).filter(v=>v&&String(v).startsWith('fil:')).map(v=>v.slice(4).split('|')[0]))];
     let brand, rest;
     if (filNames.length > 1) {
@@ -1312,9 +1312,10 @@
       </div>` : ''}
       ${(flow.geoFlags || []).filter(f => f.id === 'too-big').map(f => `<div class="card bad"><span class="tag bad">TOO BIG</span><div class="small" style="margin-top:7px">${esc(f.text)}</div></div>`).join('')}
       <h2>Your changes</h2>
-      <p class="sub">${caps().bambu ? 'Grouped by Bambu Studio tab' : 'Grouped by setting type'}</p>
+      <p class="sub">${caps().bambu ? 'Grouped by the tabs under Process' : 'Grouped by setting type'}</p>
+      ${flow.changes.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${changesByTab(flow.changes).map(g => `<button class="btn" data-chip="${esc(g.tab)}" style="width:auto;margin:0;padding:8px 14px;font-size:12px">${esc(caps().bambu ? g.tab : (GENERIC_GROUPS[g.tab] || g.tab))}</button>`).join('')}</div>` : ''}
       ${flow.changes.length ? changesByTab(flow.changes).map(g => `
-        <div class="card"><span class="tag">${esc((caps().bambu ? g.tab : (GENERIC_GROUPS[g.tab] || g.tab)).toUpperCase())}</span>
+        <div class="card" id="tab-${esc(g.tab)}"><span class="tag">${esc((caps().bambu ? g.tab : (GENERIC_GROUPS[g.tab] || g.tab)).toUpperCase())}</span>
         ${g.items.map(c => `<div class="row"><span>${esc(c.setting)}</span><span class="v">${c.from ? `<span class="muted">${esc(c.from)} →</span> ` : ''}${esc(c.to)}</span></div>`).join('')}
         </div>`).join('')
         : '<div class="card">No changes needed from your answers.</div>'}
@@ -1331,6 +1332,10 @@
       <button class="btn" id="doneBtn">Done</button>
     `);
     bindPlateSwitcher();
+    $app.querySelectorAll('[data-chip]').forEach(b => b.onclick = () => {
+      const el = document.getElementById('tab-' + b.dataset.chip);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
     const dl = document.getElementById('dlConverted2');
     if (dl) dl.onclick = () => downloadBlob(flow.converted, flow.parsed.fileName.replace(/\.3mf$/i, '') + '-' + state.settings.printerModel.replace(/^Bambu Lab /, '').replace(/\s+/g, '') + '.3mf');
     $app.querySelectorAll('[data-slotbtn]').forEach(b => b.onclick = () => openSlotPicker(+b.dataset.slotbtn));
@@ -1696,7 +1701,7 @@
       <label class="f">K factor</label><input type="text" id="pK" value="${esc(p.kFactor)}">
       <label class="f">Notes</label><textarea id="pNotes">${esc(p.notes)}</textarea>
       ${p.changes && p.changes.length ? `<h2>Changes</h2>` + changesByTab(p.changes).map(g => `
-        <div class="card"><span class="tag">${esc((caps().bambu ? g.tab : (GENERIC_GROUPS[g.tab] || g.tab)).toUpperCase())}</span>
+        <div class="card" id="tab-${esc(g.tab)}"><span class="tag">${esc((caps().bambu ? g.tab : (GENERIC_GROUPS[g.tab] || g.tab)).toUpperCase())}</span>
         ${g.items.map(c => `<div class="row"><span>${esc(c.setting)}</span><span class="v">${c.from ? `<span class="muted">${esc(c.from)} →</span> ` : ''}${esc(c.to)}</span></div>`).join('')}</div>`).join('') : ''}
       ${p.linkedSetups && p.linkedSetups.length ? `<p class="muted small" style="margin-top:12px">Linked setups: ${p.linkedSetups.map(id => { const s = state.history.find(x => x.id === id); return s ? esc(s.title) + (s.outcome ? ' (' + s.outcome + ')' : '') : 'deleted'; }).join(', ')}</p>` : ''}
       <button class="btn primary" id="savePreset">Save</button>
@@ -1955,9 +1960,20 @@
       <div class="card" data-no-collapse="1">
         <div id="readmeHead" style="display:flex;align-items:center;cursor:pointer"><span class="tag">README</span><span style="flex:1"></span><span id="readmeArrow">\u25b8</span></div>
         <div id="readmeBody" style="display:none" class="small">
+          <p><b>How It Works</b></p>
+<div class="card" data-no-collapse="1" style="background:rgba(255,255,255,.04)"><div class="partHead" style="display:flex;cursor:pointer"><b>Part 1 — Print Preparation &amp; Optimization</b><span style="flex:1"></span><span class="partArrow">▸</span></div><div class="partBody" style="display:none">
+<p><b>1. Upload Your Model</b><br>Upload a 3MF or STL file, preview your model, and select the plate you want to print.</p>
+<p><b>2. Analyze Your Print</b><br>The app evaluates your model's printing requirements against your printer, nozzle, build plate, filament, and standard slicer presets.</p>
+<p><b>3. Customize Your Print</b><br>Answer guided questions and receive model-specific recommendations for print speed, filament selection, nozzle size, and build plate type as needed.<br>• Import your calibrated filament profiles for more accurate recommendations.<br>• Assign one or more filament calibration profiles to their respective slots. The app considers all selected profiles when optimizing your print.</p>
+<p><b>4. Get Optimized Settings</b><br>The app determines which settings should be adjusted to improve print quality and reliability.<br>• Shows only the settings that need changing, including original and recommended values.<br>• Groups changes by their corresponding tabs under Process in your slicer.<br>• Provides additional model-specific printing advice.<br>If a standard or previously saved preset is already the best option, the app recommends using it instead of creating a new one.</p>
+<p><b>5. Save &amp; Print</b><br>Save your setup to History and download the updated 3MF with your settings already applied. Open it in your slicer, confirm the preset mapping, and slice.</p>
+</div></div><div class="card" data-no-collapse="1" style="background:rgba(255,255,255,.04)"><div class="partHead" style="display:flex;cursor:pointer"><b>Part 2 — Print Results &amp; Continuous Learning</b><span style="flex:1"></span><span class="partArrow">▸</span></div><div class="partBody" style="display:none">
+<p><b>6. Record Your Results</b><br>After printing, select your saved setup in History and record the outcome.<br>• Successful — Moves your setup to Presets, permanently saving it for future use.<br>• Failed — Record what went wrong and provide additional notes.<br>• Not Marked — The print outcome has not been recorded.</p>
+<p><b>7. Learn From Every Print</b><br>The app uses your successes and failures to refine future recommendations, building a personalized library of proven presets.<br>Select Reprint with learning applied to retry a print with recommendations adjusted based on previous results.</p>
+<p><b>8. Monitor Your Printer</b><br>Use the Live tab to view your printer's camera, temperatures, print progress, and active filament slot in real time.</p></div></div>
           <p><b>Import your filament list</b><br>Settings \u2192 Filament types owned \u2192 Add .csv. Two columns: Brand and filament, Color name. One filament per row. This replaces your previous list.</p>
           <p><b>Import a filament preset</b><br>Settings \u2192 Filament presets \u2192 Import preset file (.json). Use the .json exported from Bambu Studio. Name it with \u201cCalibrated\u201d and the app recommends it automatically.</p>
-          <p><b>Your updated 3MF</b><br>When you Save a setup to History, the updated 3MF downloads to your phone's Downloads folder, named preset-file.3mf (e.g. sunlu-pla+2.1.0.4-slow-toolbox.3mf).</p>
+          <p><b>Your updated 3MF</b><br>When you Save a setup to History, the updated 3MF downloads to your phone's Downloads folder, named preset-file.3mf (e.g. sunlu-pla+2.1.1.4-slow-toolbox.3mf).</p>
           <p><b>Add it to the slicer</b><br>Open Bambu Studio \u2192 File \u2192 Open Project (Ctrl+O) \u2192 pick the downloaded .3mf. Don't use Import \u2014 that loads geometry only and drops the settings. Confirm the plate and filament mapping, then slice.</p>
         </div>
       </div>
@@ -1984,6 +2000,12 @@
     document.getElementById('goFilamentPresets').onclick = () => { screen = 'filamentPresets'; render(); };
     const gc = document.getElementById('goConnection');
     if (gc) gc.onclick = () => { screen = 'connection'; render(); };
+    $app.querySelectorAll('.partHead').forEach(h => h.onclick = () => {
+      const b = h.nextElementSibling, a = h.querySelector('.partArrow');
+      const open = b.style.display !== 'none';
+      b.style.display = open ? 'none' : 'block';
+      a.textContent = open ? '▸' : '▾';
+    });
     const rh = document.getElementById('readmeHead');
     if (rh) rh.onclick = () => {
       const b = document.getElementById('readmeBody');
