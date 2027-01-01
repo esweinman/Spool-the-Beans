@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.34.0';
+  const APP_VERSION_FALLBACK = '1.38.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -320,7 +320,7 @@
 
   // Correct STL render: WebGL, real depth buffer + face normals.
   function renderSTL(cv, mesh, ax, ay, zoom, colors, palette) {
-    if (window.STBViewer) return window.STBViewer.render(cv, mesh, ax, ay, zoom, colors, palette);
+    if (window.STBViewer && flow && flow.parsed && flow.parsed.pp) { const pp=flow.parsed.pp; const idx=Math.min(flow.plateIdx||0, pp.plates.length-1); return window.STBViewer.render(cv, mesh, ax, ay, zoom, colors, palette, { plate: pp.plates[idx], filaments: pp.filaments, unitToMeters: pp.unitToMeters, sourceUnit: pp.sourceUnit }); }
     const gl = cv.getContext('webgl', { antialias: true });
     if (!gl) return false;
     const dpr = window.devicePixelRatio || 1;
@@ -412,6 +412,55 @@
     let ax = 0.9, ay = 0.7, zoom = 1;
     const draw = () => renderSTL(cv, mesh, ax, ay, zoom);
     draw();
+    const meta = modal.querySelector('#ppMeta');
+    if (meta && parsed.pp) {
+      const pp = parsed.pp, pl = pp.plates[Math.min(idx, pp.plates.length-1)];
+      const used = pp.filaments.filter(f => (pl.filamentIndicesUsed||[]).includes(f.index));
+      const g = flow.parsed.geo;
+      meta.innerHTML = (g ? `<div class="muted small" style="text-align:center;margin-top:8px">W ${g.size[0]} mm \u00b7 H ${g.size[1]} mm \u00b7 D ${g.size[2]} mm</div>` : '') +
+        `<div style="display:flex;margin-top:8px;border:1px solid #333">${used.map(f =>
+          `<div data-zone="${f.index}" style="flex:1;background:${esc(f.currentColor||f.originalColor)};color:#888;padding:14px 6px;font-size:12px;cursor:pointer">F${f.index}</div>`).join('')}</div>
+         <input type="color" id="zoneColor" style="width:100%;height:36px;margin-top:6px">
+         <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+           <button class="btn" id="expGlb" style="flex:1;padding:8px">GLB</button>
+           <button class="btn" id="expObj" style="flex:1;padding:8px">OBJ</button><button class="btn" id="expUsdz" style="flex:1;padding:8px">USDZ</button><button class="btn" id="expAr" style="flex:1;padding:8px">AR</button>
+           <button class="btn" id="rotX" style="flex:1;padding:8px">Rot X 90</button>
+           <button class="btn" id="rotY" style="flex:1;padding:8px">Rot Y 90</button>
+           <button class="btn" id="rotZ" style="flex:1;padding:8px">Rot Z 90</button>
+         </div>`;
+      let selZone = used.length ? used[0].index : 1;
+      meta.querySelectorAll('[data-zone]').forEach(z => z.onclick = () => { selZone = +z.dataset.zone; });
+      const zc = meta.querySelector('#zoneColor');
+      if (zc) zc.oninput = () => {
+        const f = pp.filaments.find(x => x.index === selZone);
+        if (f) { f.currentColor = zc.value; if (cv) cv._threeKey = null; draw(); }
+      };
+      const eg = meta.querySelector('#expGlb');
+      if (eg) eg.onclick = async () => {
+        try { const bytes = await window.STBPrintproof.buildGLBBytes(pl, pp.filaments, { unitToMeters: pp.unitToMeters, sourceUnit: pp.sourceUnit });
+          await downloadBlob(new Blob([bytes], {type:'model/gltf-binary'}), 'model.glb'); } catch(e){ toast('GLB failed: '+e.message); }
+      };
+      const eo = meta.querySelector('#expObj');
+      if (eo) eo.onclick = async () => {
+        try { const r = window.STBPrintproof.buildOBJ(pl, pp.filaments, { unitToMeters: pp.unitToMeters, sourceUnit: pp.sourceUnit });
+          await downloadBlob(new Blob([r.obj || r], {type:'text/plain'}), 'model.obj'); } catch(e){ toast('OBJ failed: '+e.message); }
+      };
+      const eu = meta.querySelector('#expUsdz');
+      if (eu) eu.onclick = async () => {
+        try { const scene = window.STBPrintproof.buildSceneFromPlate(pl.meshChunks, pp.filaments, { unitToMeters: pp.unitToMeters, sourceUnit: pp.sourceUnit });
+          const bytes = await window.STBPrintproof.buildUSDZBytes(scene);
+          await downloadBlob(new Blob([bytes], {type:'model/vnd.usdz+zip'}), 'model.usdz'); } catch(e){ toast('USDZ failed: '+e.message); }
+      };
+      const ea = meta.querySelector('#expAr');
+      if (ea) ea.onclick = async () => {
+        try { const bytes = await window.STBPrintproof.buildGLBBytes(pl, pp.filaments, { unitToMeters: pp.unitToMeters, sourceUnit: pp.sourceUnit });
+          await window.STBPrintproof.launchWebXR(bytes, 'model.glb'); } catch(e){ toast('AR failed: '+e.message); }
+      };
+      [['rotX',0],['rotY',1],['rotZ',2]].forEach(([id]) => {
+        const b = meta.querySelector('#'+id);
+        if (b) b.onclick = () => { ax += Math.PI/2; draw(); };
+      });
+    }
     const ob = modal.querySelector('#orientBtn');
     if (ob) ob.onclick = () => { ax = 0.9; ay = 0.7; zoom = 1; draw(); };
     const pb = modal.querySelector('#projBtn');
@@ -463,7 +512,7 @@
       ${pm ? '<canvas id="viewerCanvas" style="width:100%;height:62vh;display:block;touch-action:none;margin-top:10px"></canvas>'
            : `<div id="viewerWrap" style="overflow:hidden;border-radius:12px;margin-top:10px;touch-action:none">
               <img id="viewerImg" src="${plates[idx].img}" draggable="false" style="width:100%;display:block;transform-origin:center"></div>`}
-      ${pm ? '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="orientBtn" style="flex:1;padding:10px">\u27f3 ORIENT</button><button class="btn" id="projBtn" style="flex:1;padding:10px">PERSPECTIVE</button></div>' : ''}
+      ${pm ? '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="orientBtn" style="flex:1;padding:10px">\u27f3 ORIENT</button><button class="btn" id="projBtn" style="flex:1;padding:10px">PERSPECTIVE</button></div><div id="ppMeta"></div>' : ''}
       <div class="muted small" style="text-align:center;margin-top:8px">${pm ? 'Drag to rotate' : 'Drag to move'} \u00b7 pinch to zoom \u00b7 tap outside to close</div>
     </div>`;
     document.body.appendChild(modal);
@@ -479,6 +528,55 @@
       else if (img) img.style.transform = `translate(${tx}px,${ty}px) scale(${zoom})`;
     };
     draw();
+    const meta = modal.querySelector('#ppMeta');
+    if (meta && parsed.pp) {
+      const pp = parsed.pp, pl = pp.plates[Math.min(idx, pp.plates.length-1)];
+      const used = pp.filaments.filter(f => (pl.filamentIndicesUsed||[]).includes(f.index));
+      const g = flow.parsed.geo;
+      meta.innerHTML = (g ? `<div class="muted small" style="text-align:center;margin-top:8px">W ${g.size[0]} mm \u00b7 H ${g.size[1]} mm \u00b7 D ${g.size[2]} mm</div>` : '') +
+        `<div style="display:flex;margin-top:8px;border:1px solid #333">${used.map(f =>
+          `<div data-zone="${f.index}" style="flex:1;background:${esc(f.currentColor||f.originalColor)};color:#888;padding:14px 6px;font-size:12px;cursor:pointer">F${f.index}</div>`).join('')}</div>
+         <input type="color" id="zoneColor" style="width:100%;height:36px;margin-top:6px">
+         <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+           <button class="btn" id="expGlb" style="flex:1;padding:8px">GLB</button>
+           <button class="btn" id="expObj" style="flex:1;padding:8px">OBJ</button><button class="btn" id="expUsdz" style="flex:1;padding:8px">USDZ</button><button class="btn" id="expAr" style="flex:1;padding:8px">AR</button>
+           <button class="btn" id="rotX" style="flex:1;padding:8px">Rot X 90</button>
+           <button class="btn" id="rotY" style="flex:1;padding:8px">Rot Y 90</button>
+           <button class="btn" id="rotZ" style="flex:1;padding:8px">Rot Z 90</button>
+         </div>`;
+      let selZone = used.length ? used[0].index : 1;
+      meta.querySelectorAll('[data-zone]').forEach(z => z.onclick = () => { selZone = +z.dataset.zone; });
+      const zc = meta.querySelector('#zoneColor');
+      if (zc) zc.oninput = () => {
+        const f = pp.filaments.find(x => x.index === selZone);
+        if (f) { f.currentColor = zc.value; if (cv) cv._threeKey = null; draw(); }
+      };
+      const eg = meta.querySelector('#expGlb');
+      if (eg) eg.onclick = async () => {
+        try { const bytes = await window.STBPrintproof.buildGLBBytes(pl, pp.filaments, { unitToMeters: pp.unitToMeters, sourceUnit: pp.sourceUnit });
+          await downloadBlob(new Blob([bytes], {type:'model/gltf-binary'}), 'model.glb'); } catch(e){ toast('GLB failed: '+e.message); }
+      };
+      const eo = meta.querySelector('#expObj');
+      if (eo) eo.onclick = async () => {
+        try { const r = window.STBPrintproof.buildOBJ(pl, pp.filaments, { unitToMeters: pp.unitToMeters, sourceUnit: pp.sourceUnit });
+          await downloadBlob(new Blob([r.obj || r], {type:'text/plain'}), 'model.obj'); } catch(e){ toast('OBJ failed: '+e.message); }
+      };
+      const eu = meta.querySelector('#expUsdz');
+      if (eu) eu.onclick = async () => {
+        try { const scene = window.STBPrintproof.buildSceneFromPlate(pl.meshChunks, pp.filaments, { unitToMeters: pp.unitToMeters, sourceUnit: pp.sourceUnit });
+          const bytes = await window.STBPrintproof.buildUSDZBytes(scene);
+          await downloadBlob(new Blob([bytes], {type:'model/vnd.usdz+zip'}), 'model.usdz'); } catch(e){ toast('USDZ failed: '+e.message); }
+      };
+      const ea = meta.querySelector('#expAr');
+      if (ea) ea.onclick = async () => {
+        try { const bytes = await window.STBPrintproof.buildGLBBytes(pl, pp.filaments, { unitToMeters: pp.unitToMeters, sourceUnit: pp.sourceUnit });
+          await window.STBPrintproof.launchWebXR(bytes, 'model.glb'); } catch(e){ toast('AR failed: '+e.message); }
+      };
+      [['rotX',0],['rotY',1],['rotZ',2]].forEach(([id]) => {
+        const b = meta.querySelector('#'+id);
+        if (b) b.onclick = () => { ax += Math.PI/2; draw(); };
+      });
+    }
     const ob = modal.querySelector('#orientBtn');
     if (ob) ob.onclick = () => { ax = 0.9; ay = 0.7; zoom = 1; draw(); };
     const pb = modal.querySelector('#projBtn');

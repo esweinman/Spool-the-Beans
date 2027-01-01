@@ -185,6 +185,22 @@
       if (tris.length) out.plateMeshes.push({ mesh: tris, colors });
       out.objectMeshes = objectMeshes;
     } catch (e) { out.plateMeshes = []; }
+    // Printproof parser (MIT) for preview mesh: exact paint subdivision.
+    try {
+      if (window.STBPrintproof) {
+        const pp = await window.STBPrintproof.parse3MF(buffer);
+        const pms = (pp.plates || []).map(pl => {
+          const mesh = [], colors = [];
+          for (const ch of pl.meshChunks || []) {
+            const pos = ch.positions;
+            for (let i = 0; i + 2 < pos.length; i += 3) mesh.push([pos[i], pos[i+1], pos[i+2]]);
+            for (let f = 0; f < ch.faceCount; f++) colors.push(Math.max(0, (ch.filamentIndex || 1) - 1));
+          }
+          return { mesh, colors };
+        }).filter(pm => pm.mesh.length);
+        if (pms.length) { out.plateMeshes = pms; out.objectMeshes = []; out.pp = pp; }
+      }
+    } catch (e) { /* keep fallback mesh */ }
     if (out.plateMeshes.length) {
       out.mesh = out.plateMeshes[0].mesh;
       out.geo = analyzeTriangles(out.mesh);
