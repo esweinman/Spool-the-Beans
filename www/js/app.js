@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.29.0';
+  const APP_VERSION_FALLBACK = '1.30.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1027,8 +1027,14 @@
       } else {
         add('Support', 'Support type', get('support_type'), 'tree(auto)');
         if (a.supports === 'tree-slim') {
-          add('Support', 'Tree branch diameter', get('tree_branch_diameter'), '3');
-          add('Support', 'Top Z distance', get('support_top_z_distance'), 'Increase by 0.04 mm');
+          add('Support', 'Support style', get('support_style'), 'tree_slim');
+          add('Support', 'Tree branch diameter', get('tree_support_branch_diameter'), '2');
+          add('Support', 'Tree tip diameter', get('tree_support_tip_diameter'), '0.4');
+          add('Support', 'Tree branch distance', get('tree_support_branch_distance'), '7');
+          add('Support', 'Top Z distance', get('support_top_z_distance'), '0.28');
+          add('Support', 'Bottom Z distance', get('support_bottom_z_distance'), '0.28');
+          add('Support', 'Top interface layers', get('support_interface_top_layers'), '1');
+          add('Support', 'Support/object XY distance', get('support_object_xy_distance'), '0.5');
         } else {
           add('Support', 'Tree branch diameter', get('tree_branch_diameter'), '5');
         }
@@ -1589,7 +1595,7 @@
         'Outer wall speed': 'outer_wall_speed',
         'Initial layer speed': 'initial_layer_speed',
         'Enable support': 'enable_support', 'Support type': 'support_type',
-        'Tree branch diameter': 'tree_branch_diameter',
+        'Tree branch diameter': 'tree_support_branch_diameter', 'Support style': 'support_style', 'Tree tip diameter': 'tree_support_tip_diameter', 'Tree branch distance': 'tree_support_branch_distance', 'Top Z distance': 'support_top_z_distance', 'Bottom Z distance': 'support_bottom_z_distance', 'Top interface layers': 'support_interface_top_layers', 'Support/object XY distance': 'support_object_xy_distance',
         'Brim type': 'brim_type'
       };
       const out = { type: 'process', name: p.name, from: 'User', print_settings_id: p.name,
