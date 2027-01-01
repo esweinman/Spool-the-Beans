@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '3.0.4';
+  const APP_VERSION_FALLBACK = '3.0.5';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -460,6 +460,8 @@
     if (ob) ob.onclick = () => { ax = 0.9; ay = 0.7; zoom = 1; draw(); };
     const pb = modal.querySelector('#projBtn');
     if (pb) pb.onclick = () => { const o = window.STBViewer && window.STBViewer.toggleProjection(cv); pb.textContent = o ? 'ORTHOGRAPHIC' : 'PERSPECTIVE'; draw(); };
+    const sb = modal.querySelector('#sliceBtn');
+    if (sb) sb.onclick = () => { const out = modal.querySelector('#sliceOut'); if (out) out.innerHTML = '<div class="card" style="margin-top:8px"><span class="tag">SLICE COMPARE</span><div class="small" style="margin-top:7px">Engine integrating — before/after time, grams and cost will show here.</div></div>'; };
     modal.querySelectorAll('[data-obj]').forEach(b => b.onclick = () => {
       pm = objs[+b.dataset.obj]; ax = 0.9; ay = 0.7; zoom = 1; draw();
     });
@@ -507,7 +509,7 @@
       ${pm ? '<canvas id="viewerCanvas" style="width:100%;height:54vh;display:block;touch-action:none;margin-top:10px"></canvas>'
            : `<div id="viewerWrap" style="overflow:hidden;border-radius:12px;margin-top:10px;touch-action:none">
               <img id="viewerImg" src="${plates[idx].img}" draggable="false" style="width:100%;display:block;transform-origin:center"></div>`}
-      ${pm ? '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="orientBtn" style="flex:1;padding:10px">\u27f3 ORIENT</button><button class="btn" id="projBtn" style="flex:1;padding:10px">PERSPECTIVE</button></div><div id="ppMeta"></div><div id="testFil" style="margin-top:8px"></div>' : ''}
+      ${pm ? '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="orientBtn" style="flex:1;padding:10px">\u27f3 ORIENT</button><button class="btn" id="projBtn" style="flex:1;padding:10px">PERSPECTIVE</button></div><button class="btn primary" id="sliceBtn" style="margin-top:8px">Slice — compare time & filament</button><div id="sliceOut"></div><div id="ppMeta"></div><div id="testFil" style="margin-top:8px"></div>' : ''}
       <div class="muted small" style="text-align:center;margin-top:8px">${pm ? 'Drag to rotate' : 'Drag to move'} \u00b7 pinch to zoom \u00b7 tap outside to close</div>
     </div>`;
     document.body.appendChild(modal);
@@ -576,6 +578,8 @@
     if (ob) ob.onclick = () => { ax = 0.9; ay = 0.7; zoom = 1; draw(); };
     const pb = modal.querySelector('#projBtn');
     if (pb) pb.onclick = () => { const o = window.STBViewer && window.STBViewer.toggleProjection(cv); pb.textContent = o ? 'ORTHOGRAPHIC' : 'PERSPECTIVE'; draw(); };
+    const sb = modal.querySelector('#sliceBtn');
+    if (sb) sb.onclick = () => { const out = modal.querySelector('#sliceOut'); if (out) out.innerHTML = '<div class="card" style="margin-top:8px"><span class="tag">SLICE COMPARE</span><div class="small" style="margin-top:7px">Engine integrating — before/after time, grams and cost will show here.</div></div>'; };
     modal.querySelectorAll('[data-obj]').forEach(b => b.onclick = () => {
       pm = objs[+b.dataset.obj]; ax = 0.9; ay = 0.7; zoom = 1; draw();
     });
