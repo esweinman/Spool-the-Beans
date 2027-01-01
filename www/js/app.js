@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.38.0';
+  const APP_VERSION_FALLBACK = '1.39.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -401,9 +401,9 @@
     if (!mesh || !mesh.length) return;
     const modal = document.createElement('div');
     modal.style.cssText = 'position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:14px';
-    modal.innerHTML = `<div class="card" style="width:100%;max-width:640px;margin:0;background:#141a20">
+    modal.innerHTML = `<div class="card" style="width:100%;max-width:560px;margin:0;background:#141a20">
       <span class="tag">3D PREVIEW</span>
-      <canvas id="stlCanvas" style="width:100%;height:62vh;display:block;touch-action:none;margin-top:10px"></canvas>
+      <canvas id="stlCanvas" style="width:100%;height:54vh;display:block;touch-action:none;margin-top:10px"></canvas>
       <div class="muted small" style="text-align:center;margin-top:8px">Drag to rotate \u00b7 pinch to zoom \u00b7 tap outside to close</div>
     </div>`;
     document.body.appendChild(modal);
@@ -505,11 +505,11 @@
     if (objs.length > 1) pm = objs[0];
     const modal = document.createElement('div');
     modal.style.cssText = 'position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:14px;overflow:hidden';
-    modal.innerHTML = `<div class="card" style="width:100%;max-width:640px;margin:0;background:#141a20">
+    modal.innerHTML = `<div class="card" style="width:100%;max-width:560px;margin:0;background:#141a20">
       <span class="tag">PREVIEW</span>
       ${objs.length > 1 ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${objs.map((o, i) =>
         `<button class="btn" data-obj="${i}" style="flex:1;padding:10px">${esc(o.name)}</button>`).join('')}</div>` : ''}
-      ${pm ? '<canvas id="viewerCanvas" style="width:100%;height:62vh;display:block;touch-action:none;margin-top:10px"></canvas>'
+      ${pm ? '<canvas id="viewerCanvas" style="width:100%;height:54vh;display:block;touch-action:none;margin-top:10px"></canvas>'
            : `<div id="viewerWrap" style="overflow:hidden;border-radius:12px;margin-top:10px;touch-action:none">
               <img id="viewerImg" src="${plates[idx].img}" draggable="false" style="width:100%;display:block;transform-origin:center"></div>`}
       ${pm ? '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="orientBtn" style="flex:1;padding:10px">\u27f3 ORIENT</button><button class="btn" id="projBtn" style="flex:1;padding:10px">PERSPECTIVE</button></div><div id="ppMeta"></div>' : ''}
