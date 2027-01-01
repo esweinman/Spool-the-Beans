@@ -60,8 +60,22 @@
     return { names: [...entries.keys()], extract };
   }
 
+  async function deflateRaw(data) {
+    const stream = new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  async function writeZipAsync(files) {
+    const out = [];
+    for (const f of files) {
+      const comp = f.data.length > 1024 ? await deflateRaw(f.data) : f.data;
+      out.push(comp.length < f.data.length
+        ? { name: f.name, data: f.data, comp, method: 8 }
+        : { name: f.name, data: f.data, comp: f.data, method: 0 });
+    }
+    return writeZip(out);
+  }
   function writeZip(files) {
-    // files: [{name, data:Uint8Array}] stored uncompressed (valid zip/3MF).
+    // files: [{name, data:Uint8Array, comp?, method?}]
     const enc = new TextEncoder();
     const chunks = [];
     const central = [];
@@ -72,23 +86,24 @@
       const local = new DataView(new ArrayBuffer(30));
       local.setUint32(0, 0x04034b50, true);
       local.setUint16(4, 20, true);
-      local.setUint16(8, 0, true); // store
+      local.setUint16(8, f.method || 0, true);
       local.setUint32(14, crc, true);
-      local.setUint32(18, f.data.length, true);
+      local.setUint32(18, (f.comp || f.data).length, true);
       local.setUint32(22, f.data.length, true);
       local.setUint16(26, nameBytes.length, true);
-      chunks.push(new Uint8Array(local.buffer), nameBytes, f.data);
+      chunks.push(new Uint8Array(local.buffer), nameBytes, f.comp || f.data);
       const cen = new DataView(new ArrayBuffer(46));
       cen.setUint32(0, 0x02014b50, true);
       cen.setUint16(4, 20, true);
       cen.setUint16(6, 20, true);
       cen.setUint32(16, crc, true);
-      cen.setUint32(20, f.data.length, true);
+      cen.setUint16(10, f.method || 0, true);
+      cen.setUint32(20, (f.comp || f.data).length, true);
       cen.setUint32(24, f.data.length, true);
       cen.setUint16(28, nameBytes.length, true);
       cen.setUint32(42, offset, true);
       central.push(new Uint8Array(cen.buffer), nameBytes);
-      offset += 30 + nameBytes.length + f.data.length;
+      offset += 30 + nameBytes.length + (f.comp || f.data).length;
     }
     const centralSize = central.reduce((s, c) => s + c.length, 0);
     const end = new DataView(new ArrayBuffer(22));
@@ -100,5 +115,5 @@
     return new Blob([...chunks, ...central, new Uint8Array(end.buffer)], { type: 'application/octet-stream' });
   }
 
-  window.STBZip = { readZip, writeZip, crc32 };
+  window.STBZip = { readZip, writeZip, writeZipAsync, crc32 };
 })();

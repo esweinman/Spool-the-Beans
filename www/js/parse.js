@@ -251,7 +251,11 @@
       s[k] = Array.isArray(s[k]) ? s[k].map(() => Array.isArray(overrides[k]) ? overrides[k][0] : overrides[k]) : overrides[k];
       if (Array.isArray(overrides[k]) && k === 'filament_settings_id') s[k] = overrides[k];
     }
-    s.print_settings_id = (s.print_settings_id || '').replace(/@BBL \w+/, '@BBL ' + printer.model.replace('Bambu Lab ', ''));
+    // Process preset must belong to target printer, not source (e.g. A1)
+    s.print_settings_id = (overrides && overrides._presetName) || ((s.print_settings_id || '').includes('@BBL')
+      ? s.print_settings_id.replace(/@BBL \w+/, '@BBL ' + printer.model.replace('Bambu Lab ', ''))
+      : '0.20mm Standard @BBL ' + printer.model.replace('Bambu Lab ', ''));
+    delete s._presetName;
     if (Array.isArray(s.filament_settings_id)) {
       const n = s.filament_settings_id.length;
       for (const k in s) if (Array.isArray(s[k]) && s[k].length > n && /filament|nozzle|plate_temp|retraction|flow_ratio|density|colour|color/i.test(k))
@@ -267,7 +271,7 @@
       else data = await parsed.zip.extract(name);
       if (data) files.push({ name, data });
     }
-    return { ok: true, blob: STBZip.writeZip(files) };
+    return { ok: true, blob: await STBZip.writeZipAsync(files) };
   }
 
   window.STBParse = { parse3MF, parseSTL, geometryFlags, convert3MF, analyzeTriangles };

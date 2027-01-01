@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '2.2.1';
+  const APP_VERSION_FALLBACK = '2.2.2';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -135,7 +135,7 @@
   }
 
   const ICONS = {
-    gear: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2.1.1.27 17l2.2.1.1.29.1 4.9 17 7M7 17l-2.2.1.1"/></svg>',
+    gear: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2.2.1.27 17l2.2.2.1.29.1 4.9 17 7M7 17l-2.2.2.1"/></svg>',
     home: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/></svg>',
     hist: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
     preset: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><rect x="13" y="4" width="4" height="4" rx="1"/><rect x="7" y="10" width="4" height="4" rx="1"/><rect x="15" y="16" width="4" height="4" rx="1"/></svg>',
@@ -647,7 +647,7 @@
     name = cleanName(name);
     if (/\.3mf$/i.test(name) && window.STBZip) {
       const buf = new Uint8Array(await blob.arrayBuffer());
-      blob = STBZip.writeZip([{ name, data: buf }]);
+      blob = await STBZip.writeZipAsync([{ name, data: buf }]);
       name = name.replace(/\.3mf$/i, '.zip');
     }
     const plugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AppUpdate;
@@ -878,7 +878,16 @@
         recWhy = cal ? 'Your calibrated preset: ' + cal.name : 'Best match for this file';
       }
       const recMat = (state.filaments.find(f => f.name === recName) || {}).material || projType;
-      const second = state.filaments.find(f => f.name !== recName && f.material !== recMat)
+      // Second choice: calibrated preset of a different material first
+      const secondCal = state.presets.find(x => x.kind === 'filament' && /calibrated/i.test(x.name) &&
+        !x.name.toUpperCase().includes(recMat));
+      let second = null;
+      if (secondCal) {
+        const base2 = secondCal.name.replace(/\s*@.*$/, '').replace(/\s*-\s*calibrated.*$/i, '').trim();
+        second = state.filaments.find(f => f.name.toLowerCase() === base2.toLowerCase())
+          || state.filaments.find(f => base2.toLowerCase().startsWith(f.name.split(' ')[0].toLowerCase()));
+      }
+      if (!second) second = state.filaments.find(f => f.name !== recName && f.material !== recMat)
         || state.filaments.find(f => f.name !== recName);
       const rest = state.filaments.filter(f => f.name !== recName && (!second || f.name !== second.name));
       const recPreset = state.presets.find(x => x.kind === 'filament' && /calibrated/i.test(x.name) &&
@@ -1251,7 +1260,7 @@
   }
 
   function suggestedPresetName() {
-    // Multiple calibrations: list each type, e.g. Skin+PLA2.2.1.4-Slow-TreeSlim
+    // Multiple calibrations: list each type, e.g. Skin+PLA2.2.2.4-Slow-TreeSlim
     const filNames = [...new Set((flow.slotMap||[]).filter(v=>v&&String(v).startsWith('fil:')).map(v=>v.slice(4).split('|')[0]))];
     let brand, rest;
     if (filNames.length > 1) {
@@ -1400,7 +1409,6 @@
       ${flow.nozzleAdvice ? `<div class="card"><span class="tag">NOZZLE</span><div class="small" style="margin-top:7px">${esc(flow.nozzleAdvice)}</div></div>` : ''}
       ${presetCardHtml()}
       <div class="btnrow">
-        <button class="btn" id="copyBtn">Copy settings</button>
         <button class="btn primary stickySave" id="saveBtn" ${!flow.savedId && matchState().preset ? 'disabled style="opacity:.45"' : ''}>${flow.savedId ? 'Saved' : matchState().preset ? 'Already a preset' : matchState().hist ? 'Update History setup + download 3MF' : 'Save setup + download 3MF'}</button>
       </div>
       <button class="btn" id="resultsBack">Back</button>
@@ -1419,10 +1427,6 @@
     $app.querySelectorAll('[data-slotbtn]').forEach(b => b.onclick = () => openSlotPicker(+b.dataset.slotbtn));
     const rb = document.getElementById('resultsBack');
     if (rb) rb.onclick = () => { flow.step = 'questions'; flow.qi = flow.plan.length - 1; render(); };
-    document.getElementById('copyBtn').onclick = async () => {
-      try { await navigator.clipboard.writeText(settingsText(flow)); toast('Settings copied'); }
-      catch (e) { toast('Copy failed on this device'); }
-    };
     document.getElementById('saveBtn').onclick = async () => {
       // History first, so a slow/failed download can't lose the save
       if (!flow.savedId) {
@@ -1457,6 +1461,7 @@
           const linked = flow.answers.filamentPreset || (linkedPresetFor(flow.answers.filamentChoice) || {}).name || flow.answers.filamentChoice;
           ov.filament_settings_id = Array(n).fill(linked);
         }
+        ov._presetName = suggestedPresetName();
         const conv = await STBParse.convert3MF(flow.parsed, printer(), ov);
         if (conv.ok) { await downloadBlob(conv.blob, suggestedPresetName().toLowerCase() + '-' + flow.parsed.fileName.replace(/\.3mf$/i, '').toLowerCase() + '.3mf'); toast('Updated 3MF downloaded'); }
         else toast('Updated 3MF failed: ' + (conv.reason || 'unknown'));
@@ -1609,6 +1614,21 @@
     poll();
   }
 
+  function exportProcessPreset(name, changes, printerModel) {
+    const keyFor = { 'Layer height':'layer_height','Ironing':'ironing_type','Sparse infill density':'sparse_infill_density','Sparse infill pattern':'sparse_infill_pattern','Top shell layers':'top_shell_layers','Bottom shell layers':'bottom_shell_layers','Outer wall speed':'outer_wall_speed','Initial layer speed':'initial_layer_speed','Enable support':'enable_support','Support type':'support_type','Support style':'support_style','Tree branch diameter':'tree_support_branch_diameter','Tree tip diameter':'tree_support_tip_diameter','Tree branch distance':'tree_support_branch_distance','Top Z distance':'support_top_z_distance','Bottom Z distance':'support_bottom_z_distance','Top interface layers':'support_top_interface_layers','Support/object XY distance':'support_object_xy_distance','Brim type':'brim_type' };
+    const out = { type:'process', name, from:'User', print_settings_id:name, compatible_printers:[printerModel] };
+    for (const c of changes || []) {
+      const k = keyFor[c.setting]; if (!k) continue;
+      let v = String(c.to);
+      if (c.setting === 'Ironing') v = /top/i.test(v) ? 'top' : 'no ironing';
+      else if (c.setting === 'Support type') v = /tree/i.test(v) ? 'tree(auto)' : v;
+      else if (c.setting === 'Brim type') v = /outer/i.test(v) ? 'outer_brim' : /no/i.test(v) ? 'no_brim' : 'auto_brim';
+      else { const m = v.match(/-?\d+(\.\d+)?/); if (m) v = m[0] + (/%/.test(v) ? '%' : ''); }
+      out[k] = v;
+    }
+    downloadBlob(new Blob([JSON.stringify(out, null, 4)], { type:'application/json' }), cleanName(name) + '.json');
+    toast('Preset exported — Studio: File > Import > Import Configs');
+  }
   // ---------- History / setup detail ----------
   function renderHistory() {
     shell(`<h2>History</h2><p class="sub">Saved setups. Mark outcomes so reprints learn from them.</p>
@@ -1634,10 +1654,11 @@
         <button class="btn" id="markFailed">Failed</button>
       </div>
       <div id="failForm">${s.outcome === 'failed' ? failFormHtml(s) : ''}</div>
-      <button class="btn" id="copySetup">Copy settings</button>
+      <button class="btn" id="exportSetup">Export preset for Studio (.json)</button>
       <button class="btn" id="reprintBtn">Reprint with learning applied</button>
       <button class="btn" id="deleteSetup">Delete setup</button>
     `);
+    document.getElementById('exportSetup').onclick = () => exportProcessPreset(s.presetName || s.title, s.changes, state.settings.printerModel);
     const setOutcome = outcome => {
       s.outcome = outcome;
       if (outcome === 'success' && !s.presetId && s.presetName) {
@@ -1684,9 +1705,6 @@
       bindFailForm(s);
     };
     if (s.outcome === 'failed') bindFailForm(s);
-    document.getElementById('copySetup').onclick = async () => {
-      try { await navigator.clipboard.writeText(settingsText(s)); toast('Settings copied'); } catch (e) { toast('Copy failed'); }
-    };
     document.getElementById('reprintBtn').onclick = () => {
       flow = { parsed: null, step: 'results', answers: { ...s.answers, past: 'adjust' }, warnings: [], slots: null,
         slotsError: caps().bambu ? 'Reprint from saved setup — live check runs on a new upload flow.' : null, changes: [], alreadyRight: [],
@@ -2260,10 +2278,10 @@
     shell(`
       <h2>Printer connection</h2>
       <div class="card">
-        <label class="f">Printer IP</label><input type="text" id="sIp" value="${esc(s.printerIp)}" placeholder="192.2.1.1.x">
+        <label class="f">Printer IP</label><input type="text" id="sIp" value="${esc(s.printerIp)}" placeholder="192.2.2.1.x">
         <label class="f">Serial number</label><input type="text" id="sSerial" value="${esc(s.printerSerial)}">
         <label class="f">LAN access code</label><div style="position:relative"><input type="password" id="sCode" value="${esc(s.printerAccessCode)}" style="padding-right:52px"><button type="button" id="sCodeEye" aria-label="Show code" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--muted);font-size:20px;padding:8px">\U0001f441</button></div>
-        <label class="f">go2rtc relay IP (optional, for Live camera)</label><input type="text" id="sRelay" value="${esc(s.go2rtcIp || '')}" placeholder="192.2.1.1.x">
+        <label class="f">go2rtc relay IP (optional, for Live camera)</label><input type="text" id="sRelay" value="${esc(s.go2rtcIp || '')}" placeholder="192.2.2.1.x">
         <button class="btn" id="testPrinter">Test connection</button>
         <div id="testResult"></div>
         <button class="btn primary" id="saveSettings">Save connection</button>
@@ -2374,7 +2392,7 @@
       <p class="sub">One-time setup. This lets the app read your AMS/external slots live and catch slot/nozzle mapping mistakes before you print. Phone and printer must be on the same Wi-Fi.</p>
       <div class="card">
         <div class="small"><b>Step 1 —</b> On the printer touchscreen, tap the gear icon, then <b>Settings → LAN Only</b>. Don't turn LAN Only mode on — Enter <b>IP Address</b> and <b>LAN Code</b>:</div>
-        <label class="f">Printer IP</label><input type="text" id="cIp" value="${esc(s.printerIp)}" placeholder="192.2.1.1.x">
+        <label class="f">Printer IP</label><input type="text" id="cIp" value="${esc(s.printerIp)}" placeholder="192.2.2.1.x">
         <label class="f">LAN access code</label><div style="position:relative"><input type="password" id="cCode" value="${esc(s.printerAccessCode)}" style="padding-right:52px"><button type="button" id="cCodeEye" aria-label="Show code" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--muted);font-size:20px;padding:8px">👁</button></div>
         <div class="small" style="margin-top:16px"><b>Step 2 —</b> Still in settings, open <b>Device and Serial Number</b> and enter the serial number from the <b>Bambu Lab X2D</b> row (not the AMS, buffer, or fan rows):</div>
         <label class="f">Serial number</label><input type="text" id="cSerial" value="${esc(s.printerSerial)}">
