@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.44.0';
+  const APP_VERSION_FALLBACK = '1.45.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -818,6 +818,17 @@
           <button class="btn primary" id="filListNext">Next</button>
         </div>`;
     } else if (q.type === 'filament') {
+      const nameHay2 = ((flow.parsed && (flow.parsed.objectName || '')) + ' ' + (flow.parsed && flow.parsed.fileName || '')).toLowerCase();
+      const functional2 = /(tool|case|bracket|mount|holder|box|insert|adapter|gear|hook|clamp|stand|tray|organizer|spool)/.test(nameHay2);
+      const decorative2 = /(bobblehead|figure|vase|statue|toy|ornament|dragon|model|bust|mini)/.test(nameHay2);
+      const flexible2 = /(gasket|seal|tire|grip|bumper|flex)/.test(nameHay2);
+      let recMat2 = 'PLA', recWhy2 = 'Decorative part \u2014 PLA for detail/finish';
+      if (flexible2) { recMat2 = 'TPU'; recWhy2 = 'Flexible part \u2014 TPU'; }
+      else if (functional2 && !decorative2) { recMat2 = 'PETG'; recWhy2 = 'Functional part \u2014 PETG for strength/heat'; }
+      const recCal2 = state.presets.find(x => x.kind === 'filament' && /calibrated/i.test(x.name) && x.name.toUpperCase().includes(recMat2));
+      const recLabel2 = recCal2 ? recCal2.name : recMat2;
+      if (recCal2) recWhy2 += ' \u2014 your calibrated preset';
+      body += `<button class="opt" id="filRecBtn" data-fil="${esc(recLabel2)}">${esc(recLabel2)} <span style="background:#f5c518;color:#111;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;vertical-align:2px">RECOMMENDED</span><small>${esc(recWhy2)}</small></button>`;
       body += `<label class="f">Filament</label>
         <select id="qFilament">
           <optgroup label="Your calibrated">
@@ -875,6 +886,13 @@
       flow.answers.filamentChoice = document.getElementById('qFilChoice').value;
       flow.answers.filament = flow.answers.filamentChoice;
       flow.qi++; render();
+    };
+    const filRecBtn = document.getElementById('filRecBtn');
+    if (filRecBtn) filRecBtn.onclick = () => {
+      const sel = document.getElementById('qFilament');
+      if (sel) sel.value = filRecBtn.dataset.fil;
+      filRecBtn.style.outline = '3px solid var(--accent)';
+      document.getElementById('qCount').scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
     const next = document.getElementById('qNext');
     if (next) next.onclick = () => {
