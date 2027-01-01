@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '3.0.8';
+  const APP_VERSION_FALLBACK = '3.0.9';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -999,7 +999,7 @@
       flow.qi++; render();
     };
     $app.querySelectorAll('[data-fil]').forEach(b => b.onclick = () => {
-      flow.answers.filamentChoice = b.dataset.fil;
+      flow.answers.filamentChoice = b.dataset.fil; flow.updateName = null;
       flow.answers.filament = b.dataset.fil;
       flow.answers.filamentPreset = b.dataset.preset || '';
       flow.answers.filamentCount = flow.projectFilaments.length;
@@ -1013,7 +1013,7 @@
         const lp = linkedPresetFor(v);
         return lp ? lp.name : v;
       });
-      flow.answers.filamentChoice = document.getElementById('slotPreset0').value;
+      flow.answers.filamentChoice = document.getElementById('slotPreset0').value; flow.updateName = null;
       flow.answers.filament = flow.answers.filamentChoice;
       flow.answers.filamentPreset = flow.answers.slotPresets[0];
       flow.answers.filamentCount = flow.projectFilaments.length;
@@ -1025,7 +1025,7 @@
       filListBtn.style.display = 'none';
     };
     $app.querySelectorAll('[data-filpick]').forEach(b => b.onclick = () => {
-      flow.answers.filamentChoice = b.dataset.filpick;
+      flow.answers.filamentChoice = b.dataset.filpick; flow.updateName = null;
       flow.answers.filament = b.dataset.filpick;
       if (b.dataset.preset) flow.answers.filamentPreset = b.dataset.preset;
       flow.qi++; render();
