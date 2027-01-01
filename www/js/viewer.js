@@ -67,11 +67,11 @@ window.STBViewer = {
           neg.position.copy(dir).multiplyScalar(-1); gScene.add(neg);
         });
         const gCam = new THREE.OrthographicCamera(-1.9,1.9,1.9,-1.9,0.1,100);
-        cv._three = { renderer, scene, target, gScene, gCam, ortho: false };
+        cv._three = { renderer, scene, target, gScene, gCam, ortho: cv._ortho || false };
       }
       const T = cv._three;
       T.renderer.setSize(w, h, false);
-      const dist = 7 / (zoom || 1);
+      const dist = (T.ortho ? 7 : 4.2) / (zoom || 1);
       if (T.sAx === undefined) { T.sAx = ax; T.sAy = ay; }
       T.sAx += (ax - T.sAx) * 0.35; T.sAy += (ay - T.sAy) * 0.35; // OrbitControls dampingFactor 0.1 feel
       const theta = T.sAy - 0.7, phi = Math.max(-1.4, Math.min(1.4, T.sAx - 0.9));
@@ -83,7 +83,7 @@ window.STBViewer = {
       if (T.ortho) {
         const vh = 2*7*Math.tan(35*Math.PI/180/2)/(zoom||1);
         cam = new THREE.OrthographicCamera(-vh*w/h/2, vh*w/h/2, vh/2, -vh/2, 0.01, 100);
-      } else cam = new THREE.PerspectiveCamera(35, w/h, 0.01, 100);
+      } else cam = new THREE.PerspectiveCamera(55, w/h, 0.01, 100);
       cam.up.set(0,0,1); cam.position.copy(camPos); cam.lookAt(T.target);
       T.renderer.render(T.scene, cam);
       const gs = Math.min(150, w*0.38); T.renderer.autoClear = false; T.renderer.clearDepth();
@@ -99,5 +99,5 @@ window.STBViewer = {
       return true;
     } catch(e) { return false; }
   },
-  toggleProjection(cv){ if(cv._three) cv._three.ortho=!cv._three.ortho; return cv._three?cv._three.ortho:false; }
+  toggleProjection(cv){ cv._ortho=!cv._ortho; if(cv._three) cv._three.ortho=cv._ortho; return cv._ortho; }
 };

@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '2.0.0';
+  const APP_VERSION_FALLBACK = '2.0.2';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -161,7 +161,7 @@
       </nav>`;
     // Every card collapsible: tap its tag/title row to fold
     $app.querySelectorAll('.card').forEach(card => {
-      if (card.id === 'uploadCard' || card.dataset.noCollapse) return;
+      if (card.id === 'uploadCard' || card.dataset.noCollapse || card.classList.contains('listitem')) return;
       const head = card.querySelector('.tag, b, h2, h3');
       if (!head || card.children.length < 2) return;
       head.style.cursor = 'pointer';
@@ -1172,7 +1172,7 @@
   }
 
   function suggestedPresetName() {
-    // Multiple calibrations: list each type, e.g. Skin+PLA2.0-0.4-Slow-TreeSlim
+    // Multiple calibrations: list each type, e.g. Skin+PLA2.0.2.4-Slow-TreeSlim
     const filNames = [...new Set((flow.slotMap||[]).filter(v=>v&&String(v).startsWith('fil:')).map(v=>v.slice(4).split('|')[0]))];
     let brand, rest;
     if (filNames.length > 1) {
@@ -1963,7 +1963,7 @@
         <div id="readmeBody" style="display:none" class="small">
           <p><b>Import your filament list</b><br>Settings \u2192 Filament types owned \u2192 Add .csv. Two columns: Brand and filament, Color name. One filament per row. This replaces your previous list.</p>
           <p><b>Import a filament preset</b><br>Settings \u2192 Filament presets \u2192 Import preset file (.json). Use the .json exported from Bambu Studio. Name it with \u201cCalibrated\u201d and the app recommends it automatically.</p>
-          <p><b>Your updated 3MF</b><br>When you Save a setup to History, the updated 3MF downloads to your phone's Downloads folder, named preset-file.3mf (e.g. sunlu-pla+2.0-0.4-slow-toolbox.3mf).</p>
+          <p><b>Your updated 3MF</b><br>When you Save a setup to History, the updated 3MF downloads to your phone's Downloads folder, named preset-file.3mf (e.g. sunlu-pla+2.0.2.4-slow-toolbox.3mf).</p>
           <p><b>Add it to the slicer</b><br>Open Bambu Studio \u2192 File \u2192 Open Project (Ctrl+O) \u2192 pick the downloaded .3mf. Don't use Import \u2014 that loads geometry only and drops the settings. Confirm the plate and filament mapping, then slice.</p>
         </div>
       </div>
