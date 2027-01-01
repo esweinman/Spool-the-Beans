@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.50.0';
+  const APP_VERSION_FALLBACK = '2.0.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -138,7 +138,7 @@
     gear: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg>',
     home: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/></svg>',
     hist: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
-    preset: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
+    preset: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><rect x="13" y="4" width="4" height="4" rx="1"/><rect x="7" y="10" width="4" height="4" rx="1"/><rect x="15" y="16" width="4" height="4" rx="1"/></svg>',
     live: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg>',
     upload: '<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#14b8a6" stroke-width="1.7"><path d="M12 16V4m0 0 4 4m-4-4L8 8"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>'
   };
@@ -185,28 +185,11 @@
   // ---------- Home ----------
   function renderHome() {
     shell(`
-      <div class="card" data-no-collapse="1">
-        <div id="readmeHead" style="display:flex;align-items:center;cursor:pointer"><span class="tag">README</span><span style="flex:1"></span><span id="readmeArrow">\u25b8</span></div>
-        <div id="readmeBody" style="display:none" class="small">
-          <p><b>Import your filament list</b><br>Settings \u2192 Filament types owned \u2192 Add .csv. Two columns: Brand and filament, Color name. One filament per row. This replaces your previous list.</p>
-          <p><b>Import a filament preset</b><br>Settings \u2192 Filament presets \u2192 Import preset file (.json). Use the .json exported from Bambu Studio. Name it with \u201cCalibrated\u201d and the app recommends it automatically.</p>
-          <p><b>Your updated 3MF</b><br>When you Save a setup to History, the updated 3MF downloads to your phone's Downloads folder, named preset-file.3mf (e.g. sunlu-pla+2.0-0.4-slow-toolbox.3mf).</p>
-          <p><b>Add it to the slicer</b><br>Open Bambu Studio \u2192 File \u2192 Open Project (Ctrl+O) \u2192 pick the downloaded .3mf. Don't use Import \u2014 that loads geometry only and drops the settings. Confirm the plate and filament mapping, then slice.</p>
-        </div>
-      </div>
-      <h1>What are we<br>printing?</h1>
-      <p class="sub">Drop in a file. Get only the changes you need.</p>
       <div class="card upload" id="uploadCard">${ICONS.upload}
         <div class="t">Upload 3MF or STL</div>
         <div class="s">${caps().bambu ? 'Printer check runs first, automatically' : 'Settings and geometry checked first'}</div>
       </div>
     `);
-    document.getElementById('readmeHead').onclick = () => {
-      const b = document.getElementById('readmeBody');
-      const open = b.style.display !== 'none';
-      b.style.display = open ? 'none' : 'block';
-      document.getElementById('readmeArrow').textContent = open ? '\u25b8' : '\u25be';
-    };
     document.getElementById('uploadCard').onclick = () => document.getElementById('fileInput').click();
     loadLastFile().then(last => {
       if (!last || screen !== 'home') return;
@@ -1975,6 +1958,15 @@
   function renderSettings() {
     shell(`
       <h2>Settings</h2>
+      <div class="card" data-no-collapse="1">
+        <div id="readmeHead" style="display:flex;align-items:center;cursor:pointer"><span class="tag">README</span><span style="flex:1"></span><span id="readmeArrow">\u25b8</span></div>
+        <div id="readmeBody" style="display:none" class="small">
+          <p><b>Import your filament list</b><br>Settings \u2192 Filament types owned \u2192 Add .csv. Two columns: Brand and filament, Color name. One filament per row. This replaces your previous list.</p>
+          <p><b>Import a filament preset</b><br>Settings \u2192 Filament presets \u2192 Import preset file (.json). Use the .json exported from Bambu Studio. Name it with \u201cCalibrated\u201d and the app recommends it automatically.</p>
+          <p><b>Your updated 3MF</b><br>When you Save a setup to History, the updated 3MF downloads to your phone's Downloads folder, named preset-file.3mf (e.g. sunlu-pla+2.0-0.4-slow-toolbox.3mf).</p>
+          <p><b>Add it to the slicer</b><br>Open Bambu Studio \u2192 File \u2192 Open Project (Ctrl+O) \u2192 pick the downloaded .3mf. Don't use Import \u2014 that loads geometry only and drops the settings. Confirm the plate and filament mapping, then slice.</p>
+        </div>
+      </div>
       ${settingsButton('goPrinter', 'Printer')}
       ${settingsButton('goFilamentTypes', 'Filament types owned')}
       ${settingsButton('goFilamentPresets', 'Filament presets')}
@@ -1998,6 +1990,13 @@
     document.getElementById('goFilamentPresets').onclick = () => { screen = 'filamentPresets'; render(); };
     const gc = document.getElementById('goConnection');
     if (gc) gc.onclick = () => { screen = 'connection'; render(); };
+    const rh = document.getElementById('readmeHead');
+    if (rh) rh.onclick = () => {
+      const b = document.getElementById('readmeBody');
+      const open = b.style.display !== 'none';
+      b.style.display = open ? 'none' : 'block';
+      document.getElementById('readmeArrow').textContent = open ? '\u25b8' : '\u25be';
+    };
     document.getElementById('checkUpdate').onclick = () => checkForUpdate(true);
     document.getElementById('changelogCard').onclick = () => {
       const body = document.getElementById('changelogBody');
