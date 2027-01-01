@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '3.0.6';
+  const APP_VERSION_FALLBACK = '3.0.7';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -906,11 +906,17 @@
       const secondPreset = second && state.presets.find(x => x.kind === 'filament' && /calibrated/i.test(x.name) &&
         x.name.toLowerCase().startsWith(second.name.split(' ')[0].toLowerCase()));
       if (second) body += `<button class="opt" data-fil="${esc(second.name)}" data-preset="${esc(secondPreset ? secondPreset.name : '')}">${esc(secondPreset ? secondPreset.name : second.name)}<small>Fine second choice</small></button>`;
+      const calNames = state.presets.filter(x => x.kind === 'filament' && /calibrated/i.test(x.name)).map(x => x.name);
+      const calFils = rest.filter(f => calNames.some(cn => cn.toLowerCase().startsWith(f.name.split(' ')[0].toLowerCase())));
+      const otherFils = rest.filter(f => !calFils.includes(f));
+      const filRow = f => `<button class="opt" data-filpick="${esc(f.name)}"><span style="display:inline-block;width:18px;height:18px;border-radius:4px;background:${esc(f.colorHex || '#888')};vertical-align:-3px;margin-right:8px;border:1px solid #555"></span>${esc(f.name)}${f.colorName ? ' — ' + esc(f.colorName) : ''}</button>`;
       body += `<button class="opt" id="filListBtn">Choose from list<small>Pick a different filament</small></button>
         <div id="filList" style="display:none">
-          <label class="f">Filament</label>
-          <select id="qFilChoice">${rest.map(f => `<option>${esc(f.name)}</option>`).join('')}</select>
-          <button class="btn primary" id="filListNext">Next</button>
+          <div class="small muted" style="margin:8px 0 4px">Your calibrated first</div>
+          ${calNames.map(cn => `<button class="opt" data-filpick="${esc(cn.replace(/\s*@.*$/,'').replace(/\s*-\s*calibrated.*$/i,'').trim())}" data-preset="${esc(cn)}">${esc(cn)}<small>Calibrated</small></button>`).join('')}
+          ${calFils.map(filRow).join('')}
+          <div class="small muted" style="margin:8px 0 4px">All filaments</div>
+          ${otherFils.map(filRow).join('')}
         </div>`;
     } else if (q.type === 'filament') {
       const nameHay2 = ((flow.parsed && (flow.parsed.objectName || '')) + ' ' + (flow.parsed && flow.parsed.fileName || '')).toLowerCase();
@@ -1010,13 +1016,12 @@
       document.getElementById('filList').style.display = 'block';
       filListBtn.style.display = 'none';
     };
-    const filListNext = document.getElementById('filListNext');
-    if (filListNext) filListNext.onclick = () => {
-      flow.answers.filamentChoice = document.getElementById('qFilChoice').value;
-      flow.answers.filament = flow.answers.filamentChoice;
-
+    $app.querySelectorAll('[data-filpick]').forEach(b => b.onclick = () => {
+      flow.answers.filamentChoice = b.dataset.filpick;
+      flow.answers.filament = b.dataset.filpick;
+      if (b.dataset.preset) flow.answers.filamentPreset = b.dataset.preset;
       flow.qi++; render();
-    };
+    });
     const filRecBtn = document.getElementById('filRecBtn');
     if (filRecBtn) filRecBtn.onclick = () => {
       const sel = document.getElementById('qFilament');
@@ -1366,7 +1371,7 @@
       });
       brand = labels.join('+'); rest = '';
     } else {
-      const fil = flow.answers.filamentChoice || flow.answers.filament || flow.filamentSummary || 'Filament';
+      const fil = (flow.answers.filamentChoice || flow.answers.filament || flow.filamentSummary || 'Filament').replace(/\s*@.*$/,'').replace(/\s*-\s*calibrated.*$/i,'').replace(/\s+calibrated$/i,'');
       const parts = fil.trim().split(/\s+/);
       brand = parts[0].charAt(0).toUpperCase() + parts[0].slice(1).toLowerCase();
       rest = parts.slice(1).join('').replace(/[^A-Za-z0-9+.]/g, '') || 'Filament';
@@ -1383,17 +1388,28 @@
     return rest ? `${brand}-${rest}-${nozzle}-${speed}${sup}${brim}${iface}` : `${brand}-${nozzle}-${speed}${sup}${brim}${iface}`;
   }
 
+  function normPresetName(n) {
+    return String(n || '').toLowerCase().replace(/calibrated/g, '').replace(/[^a-z0-9]/g, '');
+  }
+  function fuzzyPreset(list, name, key) {
+    const exact = list.find(x => x[key] === name);
+    if (exact) return exact;
+    const nn = normPresetName(name);
+    return list.find(x => normPresetName(x[key]) === nn) ||
+      list.find(x => { const a = normPresetName(x[key]); return a && (nn.includes(a) || a.includes(nn)); });
+  }
   function matchState() {
     const name = suggestedPresetName();
-    return { name,
-      preset: state.presets.find(x => x.name === name),
-      hist: state.history.find(x => x.presetName === name || x.title === name) };
+    const preset = fuzzyPreset(state.presets, name, 'name');
+    return { name: preset ? preset.name : name,
+      preset,
+      hist: fuzzyPreset(state.history, name, 'presetName') || fuzzyPreset(state.history, name, 'title') };
   }
   function presetCardHtml() {
     const name = suggestedPresetName();
-    const match = state.presets.find(x => x.name === name);
+    const match = fuzzyPreset(state.presets, name, 'name');
     if (!match) {
-      const hist = state.history.find(x => x.presetName === name || x.title === name);
+      const hist = fuzzyPreset(state.history, name, 'presetName') || fuzzyPreset(state.history, name, 'title');
       if (hist) {
         return `<div class="card"><span class="tag">PRESET</span>
           <div class="small" style="margin-top:7px">Matches your saved setup in History: <b>${esc(name)}</b><br>Use <b>Update History setup</b> below to update it instead of saving a duplicate.<br>
