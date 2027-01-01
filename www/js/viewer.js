@@ -54,13 +54,17 @@ window.STBViewer = {
         dirs.forEach((dir,i) => {
           gScene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), dir]),
             new THREE.LineBasicMaterial({ color: cols[i] })));
-          const sph = new THREE.Mesh(new THREE.SphereGeometry(0.24,16,16), new THREE.MeshBasicMaterial({ color: cols[i] }));
+          const sph = new THREE.Mesh(new THREE.SphereGeometry(0.32,16,16), new THREE.MeshBasicMaterial({ color: cols[i] }));
           sph.position.copy(dir); gScene.add(sph);
           const cnv = document.createElement('canvas'); cnv.width = cnv.height = 64;
-          const ctx = cnv.getContext('2d'); ctx.fillStyle = '#C2CAD6'; ctx.font = 'bold 44px sans-serif';
+          const ctx = cnv.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.font = 'bold 44px sans-serif';
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(labels[i], 32, 32);
           const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cnv), depthTest: false }));
-          spr.scale.setScalar(0.5); spr.position.copy(dir).multiplyScalar(1.45); gScene.add(spr);
+          spr.scale.setScalar(0.42); spr.position.copy(dir).multiplyScalar(1.02); gScene.add(spr);
+        });
+        dirs.forEach((dir,i) => {
+          const neg = new THREE.Mesh(new THREE.SphereGeometry(0.2,16,16), new THREE.MeshBasicMaterial({ color: cols[i] }));
+          neg.position.copy(dir).multiplyScalar(-1); gScene.add(neg);
         });
         const gCam = new THREE.OrthographicCamera(-1.9,1.9,1.9,-1.9,0.1,100);
         cv._three = { renderer, scene, target, gScene, gCam, ortho: false };
@@ -82,7 +86,7 @@ window.STBViewer = {
       } else cam = new THREE.PerspectiveCamera(35, w/h, 0.01, 100);
       cam.up.set(0,0,1); cam.position.copy(camPos); cam.lookAt(T.target);
       T.renderer.render(T.scene, cam);
-      const gs = Math.min(120, w*0.32) * (window.devicePixelRatio||1);
+      const gs = Math.min(150, w*0.38) * (window.devicePixelRatio||1); T.renderer.autoClear = false;
       T.renderer.setScissorTest(true);
       T.renderer.setScissor(cv.width-gs, cv.height-gs, gs, gs);
       T.renderer.setViewport(cv.width-gs, cv.height-gs, gs, gs);
@@ -90,7 +94,7 @@ window.STBViewer = {
       T.gCam.position.copy(camPos).sub(T.target).normalize().multiplyScalar(10);
       T.gCam.lookAt(0,0,0);
       T.renderer.render(T.gScene, T.gCam);
-      T.renderer.setScissorTest(false);
+      T.renderer.autoClear = true; T.renderer.setScissorTest(false);
       T.renderer.setViewport(0,0,cv.width,cv.height);
       return true;
     } catch(e) { return false; }
