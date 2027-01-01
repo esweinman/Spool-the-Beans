@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '3.0.5';
+  const APP_VERSION_FALLBACK = '3.0.6';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -461,7 +461,11 @@
     const pb = modal.querySelector('#projBtn');
     if (pb) pb.onclick = () => { const o = window.STBViewer && window.STBViewer.toggleProjection(cv); pb.textContent = o ? 'ORTHOGRAPHIC' : 'PERSPECTIVE'; draw(); };
     const sb = modal.querySelector('#sliceBtn');
-    if (sb) sb.onclick = () => { const out = modal.querySelector('#sliceOut'); if (out) out.innerHTML = '<div class="card" style="margin-top:8px"><span class="tag">SLICE COMPARE</span><div class="small" style="margin-top:7px">Engine integrating — before/after time, grams and cost will show here.</div></div>'; };
+    if (sb) sb.onclick = () => { const out = modal.querySelector('#sliceOut'); if (!out) return; const pm2 = flow.parsed.plateMeshes && flow.parsed.plateMeshes[flow.plateIdx || 0];
+        const mesh2 = pm2 ? pm2.mesh : flow.parsed.mesh;
+        const lh = parseFloat(flow.parsed.settings && flow.parsed.settings.layer_height) || 0.2;
+        const r = window.STBSlicer && STBSlicer.slice(mesh2, { layerHeight: lh });
+        out.innerHTML = r ? '<div class="card" style="margin-top:8px"><span class="tag">SLICED</span><div class="small" style="margin-top:7px">' + r.layers + ' layers · ~' + Math.floor(r.minutes/60) + 'h ' + (r.minutes%60) + 'm · ' + r.grams + 'g filament</div></div>' : '<div class="card" style="margin-top:8px">No mesh to slice.</div>'; };
     modal.querySelectorAll('[data-obj]').forEach(b => b.onclick = () => {
       pm = objs[+b.dataset.obj]; ax = 0.9; ay = 0.7; zoom = 1; draw();
     });
@@ -578,8 +582,6 @@
     if (ob) ob.onclick = () => { ax = 0.9; ay = 0.7; zoom = 1; draw(); };
     const pb = modal.querySelector('#projBtn');
     if (pb) pb.onclick = () => { const o = window.STBViewer && window.STBViewer.toggleProjection(cv); pb.textContent = o ? 'ORTHOGRAPHIC' : 'PERSPECTIVE'; draw(); };
-    const sb = modal.querySelector('#sliceBtn');
-    if (sb) sb.onclick = () => { const out = modal.querySelector('#sliceOut'); if (out) out.innerHTML = '<div class="card" style="margin-top:8px"><span class="tag">SLICE COMPARE</span><div class="small" style="margin-top:7px">Engine integrating — before/after time, grams and cost will show here.</div></div>'; };
     modal.querySelectorAll('[data-obj]').forEach(b => b.onclick = () => {
       pm = objs[+b.dataset.obj]; ax = 0.9; ay = 0.7; zoom = 1; draw();
     });
@@ -1744,8 +1746,8 @@
       <h2>${esc(s.title)}</h2>
       <p class="sub">${esc(s.date)} · ${esc(s.fileName || '')} · ${esc(s.filamentSummary || '')}${s.fileName ? ' · ' + esc(s.fileName) : ''}</p>
       <div>${outcomeTag(s)}</div>
-      ${changesByTab(s.changes).map(g => `<div class="card"><span class="tag">${esc((caps().bambu ? g.tab : (GENERIC_GROUPS[g.tab] || g.tab)).toUpperCase())}</span>
-        ${g.items.map(c => `<div class="row"><span>${esc(c.setting)}</span><span class="v">${c.from ? `<span class="muted">${esc(c.from)} →</span> ` : ''}${editingSetup ? `<input data-edit-setting="${esc(c.setting)}" value="${esc(c.to)}" style="width:90px;text-align:right">` : esc(c.to)}</span></div>`).join('')}</div>`).join('')}
+      ${changesByTab(s.changes).map((g, gi) => `<div class="card"><span class="tag" data-collapse="${gi}" style="cursor:pointer">${esc((caps().bambu ? g.tab : (GENERIC_GROUPS[g.tab] || g.tab)).toUpperCase())} ▾</span>
+        <div data-collapse-body="${gi}" style="display:${editingSetup ? 'block' : 'none'}">${g.items.map(c => `<div class="row"><span>${esc(c.setting)}</span><span class="v">${c.from ? `<span class="muted">${esc(c.from)} →</span> ` : ''}${editingSetup ? `<input data-edit-setting="${esc(c.setting)}" value="${esc(c.to)}" style="width:90px;text-align:right">` : esc(c.to)}</span></div>`).join('')}</div></div>`).join('')}
       <button class="btn ${editingSetup ? 'primary' : ''}" id="editSetup">${editingSetup ? 'Save edits' : 'Edit options'}</button>
       ${s.alreadyRight && s.alreadyRight.length ? `<div class="card"><b>Already right — no change needed</b><div class="muted small" style="margin-top:6px">${s.alreadyRight.map(esc).join(' · ')}</div></div>` : ''}
       <h2>How did it print?</h2>
