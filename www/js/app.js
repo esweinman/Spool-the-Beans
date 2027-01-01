@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '2.0.2';
+  const APP_VERSION_FALLBACK = '2.1.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -189,6 +189,7 @@
         <div class="t">Upload 3MF or STL</div>
         <div class="s">${caps().bambu ? 'Printer check runs first, automatically' : 'Settings and geometry checked first'}</div>
       </div>
+      ${state.history.length ? `<div class="muted small" style="letter-spacing:1px;margin:18px 0 2px">RECENT</div>` + state.history.slice(0,3).map(setupCard).join('') : ''}
     `);
     document.getElementById('uploadCard').onclick = () => document.getElementById('fileInput').click();
     loadLastFile().then(last => {
@@ -1172,7 +1173,7 @@
   }
 
   function suggestedPresetName() {
-    // Multiple calibrations: list each type, e.g. Skin+PLA2.0.2.4-Slow-TreeSlim
+    // Multiple calibrations: list each type, e.g. Skin+PLA2.1.0.4-Slow-TreeSlim
     const filNames = [...new Set((flow.slotMap||[]).filter(v=>v&&String(v).startsWith('fil:')).map(v=>v.slice(4).split('|')[0]))];
     let brand, rest;
     if (filNames.length > 1) {
@@ -1324,7 +1325,7 @@
       ${flow.converted ? '<button class="btn" id="dlConverted2">Download converted 3MF</button>' : ''}
       <div class="btnrow">
         <button class="btn" id="copyBtn">Copy settings</button>
-        <button class="btn primary" id="saveBtn" ${!flow.savedId && matchState().preset ? 'disabled style="opacity:.45"' : ''}>${flow.savedId ? 'Saved' : matchState().preset ? 'Already a preset' : matchState().hist ? 'Update History setup' : 'Save setup'}</button>
+        <button class="btn primary stickySave" id="saveBtn" ${!flow.savedId && matchState().preset ? 'disabled style="opacity:.45"' : ''}>${flow.savedId ? 'Saved' : matchState().preset ? 'Already a preset' : matchState().hist ? 'Update History setup' : 'Save setup'}</button>
       </div>
       <button class="btn" id="resultsBack">Back</button>
       <button class="btn" id="doneBtn">Done</button>
@@ -1397,7 +1398,7 @@
     shell(`
       <h2>Live</h2>
       <div id="camBox" style="width:100%;aspect-ratio:16/9;background:#000;border-radius:14px;display:flex;align-items:center;justify-content:center;color:#9fb3b0" class="small">Connecting to camera…</div>
-      <p class="sub" id="camHint" style="margin-top:12px">Needs <b>LAN mode liveview</b> ON: printer screen → Settings → LAN Only. Same Wi-Fi as the printer.</p>
+      <p class="sub" id="camHint" style="margin-top:12px;display:none">Needs <b>LAN mode liveview</b> ON: printer screen → Settings → LAN Only. Same Wi-Fi as the printer.</p>
       <div id="camTemps" style="min-height:96px"></div>
       <div id="camProgress"></div>
       <div id="camAms"></div>
@@ -1417,7 +1418,7 @@
         if (el) if (e.message === 'Live') { const h = document.getElementById('camHint'); if (h) h.style.display = 'none'; }
         const retry = document.getElementById('camRetry');
         if (e.message === 'Live') { el.style.display = 'none'; if (retry) retry.style.display = 'none'; }
-        else { el.style.display = ''; if (retry) retry.style.display = '';
+        else { el.style.display = ''; if (retry) retry.style.display = ''; const h = document.getElementById('camHint'); if (h) h.style.display = '';
           el.innerHTML = '<b>Camera error:</b> ' + esc(e.message || 'unknown'); }
       });
       const r = box.getBoundingClientRect();
@@ -1451,14 +1452,12 @@
         if (!res.ok) { if (el) { el.style.display=''; el.textContent = 'Printer status unavailable: ' + (res.reason || ''); } return; }
         const t = res.temps || {};
         const tempsEl = document.getElementById('camTemps');
+        const pr0 = res.progress || {};
         if (tempsEl && t.nozzle != null) tempsEl.innerHTML = `
-          <div style="display:flex;gap:10px;margin-top:12px">
-            <div class="card" style="flex:1;text-align:center;margin:0"><span class="tag">NOZZLE</span>
-              <div style="font-size:24px;font-weight:800;margin-top:4px">${Math.round(t.nozzle)}°</div>
-              <div class="muted small">target ${Math.round(t.nozzleTarget || 0)}°</div></div>
-            <div class="card" style="flex:1;text-align:center;margin:0"><span class="tag">HEAT BED</span>
-              <div style="font-size:24px;font-weight:800;margin-top:4px">${Math.round(t.bed || 0)}°</div>
-              <div class="muted small">target ${Math.round(t.bedTarget || 0)}°</div></div>
+          <div class="statTiles">
+            <div class="statTile"><div class="n">${Math.round(t.nozzle)}°</div><div class="l">NOZZLE</div><div class="muted small">target ${Math.round(t.nozzleTarget || 0)}°</div></div>
+            <div class="statTile"><div class="n">${Math.round(t.bed || 0)}°</div><div class="l">BED</div><div class="muted small">target ${Math.round(t.bedTarget || 0)}°</div></div>
+            <div class="statTile"><div class="n">${pr0.percent ?? '—'}%</div><div class="l">DONE</div><div class="muted small">layer ${pr0.layer ?? '—'}/${pr0.totalLayers ?? '—'}</div></div>
           </div>`;
         // Slots in use: printer's active tray only (tray_now; 254/255 = external/none)
         let inUse = [];
@@ -1487,17 +1486,12 @@
             20:'Paused (nozzle temperature malfunction)',21:'Paused (heatbed temperature malfunction)'};
           const stageTxt = pr.state === 'RUNNING' && (pr.stage == null || pr.stage === -1 || pr.stage === 255 || pr.stage === 0)
             ? 'Printing' : (STAGES[pr.stage] || (pr.state ? pr.state.charAt(0) + pr.state.slice(1).toLowerCase() : '—'));
-          progEl.innerHTML = `<div class="card"><span class="tag">PRINT PROGRESS</span>
-            <div class="row"><span>Stage</span><span class="v">${esc(stageTxt)}</span></div>
-            <div class="row"><span>Layer</span><span class="v">${pr.layer ?? '—'} / ${pr.totalLayers ?? '—'}</span></div>
-            <div class="row"><span>Complete</span><span class="v">${pr.percent ?? '—'}%</span></div>
-            <div class="row"><span>Time left</span><span class="v">${rem}</span></div></div>`;
+          progEl.innerHTML = `<div class="progress" style="margin-top:14px"><i style="width:${Math.max(0,Math.min(100,pr.percent||0))}%"></i></div>
+            <div style="display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-top:6px"><span>${esc(stageTxt)} · Layer ${pr.layer ?? '—'}/${pr.totalLayers ?? '—'}</span><span>${rem} left</span></div>`;
         }
         const amsEl = document.getElementById('camAms');
-        if (amsEl) amsEl.innerHTML = inUse.length ? `
-          <div class="card"><span class="tag">AMS SLOTS IN USE</span>
-          ${inUse.map(sl => `<div class="row"><span><span class="swatch" style="background:${esc(sl.colour || '#888')}"></span> <b>${esc(sl.label)}</b> · ${esc(brandName(sl))}</span><span class="v">${esc(colorName(sl.colour) || sl.colour)}</span></div>`).join('')}
-          </div>` : '';
+        if (amsEl) amsEl.innerHTML = inUse.length ? inUse.map(sl =>
+          `<div class="trayPill"><span class="swatch" style="background:${esc(sl.colour || '#888')}"></span> <b>${esc(sl.label)}</b> · ${esc(brandName(sl))} — printing now</div>`).join('') : '';
         
       }).finally(() => { if (screen === 'live') setTimeout(poll, 2000); });
     };
@@ -1963,7 +1957,7 @@
         <div id="readmeBody" style="display:none" class="small">
           <p><b>Import your filament list</b><br>Settings \u2192 Filament types owned \u2192 Add .csv. Two columns: Brand and filament, Color name. One filament per row. This replaces your previous list.</p>
           <p><b>Import a filament preset</b><br>Settings \u2192 Filament presets \u2192 Import preset file (.json). Use the .json exported from Bambu Studio. Name it with \u201cCalibrated\u201d and the app recommends it automatically.</p>
-          <p><b>Your updated 3MF</b><br>When you Save a setup to History, the updated 3MF downloads to your phone's Downloads folder, named preset-file.3mf (e.g. sunlu-pla+2.0.2.4-slow-toolbox.3mf).</p>
+          <p><b>Your updated 3MF</b><br>When you Save a setup to History, the updated 3MF downloads to your phone's Downloads folder, named preset-file.3mf (e.g. sunlu-pla+2.1.0.4-slow-toolbox.3mf).</p>
           <p><b>Add it to the slicer</b><br>Open Bambu Studio \u2192 File \u2192 Open Project (Ctrl+O) \u2192 pick the downloaded .3mf. Don't use Import \u2014 that loads geometry only and drops the settings. Confirm the plate and filament mapping, then slice.</p>
         </div>
       </div>
@@ -2332,7 +2326,7 @@
     if (document.visibilityState === 'visible') checkForUpdate(false);
   });
   fetch('version.json').then(r => r.ok ? r.json() : null)
-    .then(v => { if (v && v.version) appVersion = v.version; })
+    .then(v => { if (v && v.version) appVersion = v.version.split('.').slice(0,3).join('.'); })
     .catch(() => {})
     .finally(() => { render(); checkForUpdate(false); });
 })();
