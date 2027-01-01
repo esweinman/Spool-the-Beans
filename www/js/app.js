@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.39.0';
+  const APP_VERSION_FALLBACK = '1.40.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1819,12 +1819,13 @@
   }
 
   function linkedPresetFor(filName) {
-    const f = state.filaments.find(x => x.name === filName);
+    const f = state.filaments.find(x => x.name === filName && x.presetLink)
+      || state.filaments.find(x => x.name === filName);
     if (f && f.presetLink) return state.presets.find(x => x.name === f.presetLink) || null;
     // Auto-link brand+type by name match
-    const base = (filName||'').toLowerCase();
-    return state.presets.find(x => x.kind === 'filament' && /calibrated/i.test(x.name) &&
-      x.name.toLowerCase().replace(/\s*@.*$/,'').replace(/\s*-\s*calibrated.*$/i,'').trim() === base) || null;
+    const norm = n => (n||'').toLowerCase().replace(/\s*@.*$/,'').replace(/\s*-\s*calibrated.*$/i,'').replace(/\s+\d+(\.\d+)?\s*$/,'').trim();
+    const base = norm(filName);
+    return state.presets.find(x => x.kind === 'filament' && /calibrated/i.test(x.name) && norm(x.name) === base) || null;
   }
   function renderFilamentEdit() {
     const f = state.filaments.find(x => x.id === editingFilamentId);
