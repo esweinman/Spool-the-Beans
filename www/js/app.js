@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.45.0';
+  const APP_VERSION_FALLBACK = '1.46.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -823,11 +823,13 @@
       const decorative2 = /(bobblehead|figure|vase|statue|toy|ornament|dragon|model|bust|mini)/.test(nameHay2);
       const flexible2 = /(gasket|seal|tire|grip|bumper|flex)/.test(nameHay2);
       let recMat2 = 'PLA', recWhy2 = 'Decorative part \u2014 PLA for detail/finish';
-      if (flexible2) { recMat2 = 'TPU'; recWhy2 = 'Flexible part \u2014 TPU'; }
+      if (flexible2) { recMat2 = 'TPU'; recWhy2 = 'Flexible part \u2014 TPU flexes without cracking'; }
+      else if (/(outdoor|garden|car|dashboard|sun|uv|weather)/.test(nameHay2)) { recMat2 = 'ASA'; recWhy2 = 'Outdoor/heat \u2014 ASA resists UV and heat better than PLA/PETG'; }
+      else if (/(gear|bearing|structural|load|bracket.*heavy|motor)/.test(nameHay2)) { recMat2 = 'PA-CF'; recWhy2 = 'High load \u2014 PA-CF is stiffer/stronger than PETG'; }
       else if (functional2 && !decorative2) { recMat2 = 'PETG'; recWhy2 = 'Functional part \u2014 PETG for strength/heat'; }
       const recCal2 = state.presets.find(x => x.kind === 'filament' && /calibrated/i.test(x.name) && x.name.toUpperCase().includes(recMat2));
       const recLabel2 = recCal2 ? recCal2.name : recMat2;
-      if (recCal2) recWhy2 += ' \u2014 your calibrated preset';
+      recWhy2 += recCal2 ? ' \u2014 your calibrated preset' : ' \u2014 not calibrated yet';
       body += `<button class="opt" id="filRecBtn" data-fil="${esc(recLabel2)}">${esc(recLabel2)} <span style="background:#f5c518;color:#111;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;vertical-align:2px">RECOMMENDED</span><small>${esc(recWhy2)}</small></button>`;
       body += `<label class="f">Filament</label>
         <select id="qFilament">
@@ -835,7 +837,7 @@
           ${state.presets.filter(x => x.kind === 'filament' && /calibrated/i.test(x.name)).map(x => `<option>${esc(x.name)}</option>`).join('')}
           </optgroup>
           <optgroup label="Other filament types">
-          ${['PLA','PETG','TPU','ABS','ASA','PA','PC'].filter(m => !state.presets.some(x => x.kind === 'filament' && /calibrated/i.test(x.name) && x.name.toUpperCase().includes(m))).map(m => `<option>${m}</option>`).join('')}
+          ${['PLA','PETG','TPU','ABS','ASA','PA','PA-CF','PC'].filter(m => !state.presets.some(x => x.kind === 'filament' && /calibrated/i.test(x.name) && x.name.toUpperCase().includes(m))).map(m => `<option>${m}</option>`).join('')}
           </optgroup>
         </select>
         <label class="f">How many filaments?</label>
