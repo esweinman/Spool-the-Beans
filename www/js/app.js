@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.25.0';
+  const APP_VERSION_FALLBACK = '1.26.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -320,7 +320,7 @@
       if (pm) {
         const pal = (flow.projectFilaments||[]).map(f => f.colour || f.color || '#14b8a6');
         pc.onclick = open3DViewer;
-        renderSTL(pc, pm.mesh, 0.9, 0.7, 1, pm.colors, pal);
+        renderSTL(pc, pm.mesh, 1.35, 0, 1, pm.colors, pal);
       } else { pc.onclick = openSTLViewer; renderSTL(pc, flow.parsed.mesh, 0.9, 0.7, 1); }
     }
   }
