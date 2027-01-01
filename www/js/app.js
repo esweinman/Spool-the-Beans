@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '3.0.0';
+  const APP_VERSION_FALLBACK = '3.0.1';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -637,7 +637,7 @@
     const dl = document.getElementById('dlConverted');
     if (dl) dl.onclick = () => { const nm = flow.parsed.fileName.replace(/\.3mf$/i, '') + '-' + state.settings.printerModel.replace(/^Bambu Lab /, '').replace(/\s+/g, '') + '.3mf'; downloadPopup(nm); flow.dlDone = true; downloadBlob(flow.converted, nm); };
     bindPlateSwitcher();
-    document.getElementById('continueFlow').onclick = () => { flow.step = 'questions'; render(); };
+    document.getElementById('continueFlow').onclick = () => { flow.step = 'questions'; flow.plan = null; flow.qi = 0; render(); };
     document.getElementById('cancelFlow').onclick = () => { flow = null; screen = 'home'; render(); };
   }
 
@@ -664,9 +664,9 @@
       try {
         const buf = new Uint8Array(await blob.arrayBuffer());
         await plugin.saveFileStart({ name });
-        for (let i = 0; i < buf.length; i += 2) {
+        for (let i = 0; i < buf.length; i += 262144) {
           let bin = '';
-          const chunk = buf.subarray(i, i + 2);
+          const chunk = buf.subarray(i, i + 262144);
           for (let j = 0; j < chunk.length; j += 32768)
             bin += String.fromCharCode.apply(null, chunk.subarray(j, j + 32768));
           await plugin.saveFileChunk({ data: btoa(bin) });
