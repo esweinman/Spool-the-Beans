@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.30.0';
+  const APP_VERSION_FALLBACK = '1.31.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -385,9 +385,9 @@
     const sx = s / Math.max(1, aspect), sy = s * Math.min(1, aspect);
     // column-major: scale * Rx * Rz, with y/z swap so model Z is up
     const m = new Float32Array([
-      sx*cb, sy*ca*sb, sa*sb, 0,
-      -sx*sb, sy*ca*cb, sa*cb, 0,
-      0, sy*sa, -ca, 0,
+      sx*cb, sy*ca*sb, -sa*sb, 0,
+      -sx*sb, sy*ca*cb, -sa*cb, 0,
+      0, sy*sa, ca, 0,
       0, 0, 0, 1
     ]);
     gl.uniformMatrix4fv(gl.getUniformLocation(prog, 'm'), false, m);
