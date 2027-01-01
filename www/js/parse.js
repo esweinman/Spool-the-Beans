@@ -142,7 +142,7 @@
       };
       const fileCache = {};
       const tris = [], colors = []; const objectMeshes = []; const previewTris = [], previewColors = [];
-      const MAX_TRIS = 2000000;
+      const MAX_TRIS = 400000;
       for (const item of items) {
         const itemStart = colors.length;
         const comps = compMap[item.objectid] || [];
@@ -166,7 +166,8 @@
           // Vertex clustering: snap verts to a grid so decimation stays solid.
           const cell = 0;
           const snapped = cell ? verts.map(v => v.map(x => Math.round(x / cell) * cell)) : verts;
-          for (let i = 0; i < triMatches.length; i++) {
+          const stride = Math.max(1, Math.ceil(triMatches.length / MAX_TRIS));
+          for (let i = 0; i < triMatches.length; i += stride) {
             const tm = triMatches[i];
             const a = snapped[+tm[1]], b = snapped[+tm[2]], c = snapped[+tm[3]];
             if (!a || !b || !c) continue;
@@ -187,7 +188,7 @@
     } catch (e) { out.plateMeshes = []; }
     // Printproof parser (MIT) for preview mesh: exact paint subdivision.
     try {
-      if (window.STBPrintproof) {
+      if (window.STBPrintproof && buffer.byteLength < 25 * 1024 * 1024) {
         const pp = await window.STBPrintproof.parse3MF(buffer);
         const pms = (pp.plates || []).map(pl => {
           const mesh = [], colors = [];
