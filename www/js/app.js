@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.48.0';
+  const APP_VERSION_FALLBACK = '1.49.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -159,6 +159,23 @@
         ${navBtn('presets', ICONS.preset, 'Presets')}
         ${navBtn('live', ICONS.live, 'Live')}
       </nav>`;
+    // Every card collapsible: tap its tag/title row to fold
+    $app.querySelectorAll('.card').forEach(card => {
+      if (card.id === 'uploadCard' || card.dataset.noCollapse) return;
+      const head = card.querySelector('.tag, b, h2, h3');
+      if (!head || card.children.length < 2) return;
+      head.style.cursor = 'pointer';
+      const arrow = document.createElement('span');
+      arrow.textContent = ' \u25be'; arrow.style.cssText = 'float:right;color:var(--muted)';
+      card.appendChild(arrow);
+      head.onclick = e => {
+        e.stopPropagation();
+        const folded = card.dataset.folded === '1';
+        [...card.children].forEach(c => { if (c !== head && c !== arrow && !c.contains(head)) c.style.display = folded ? '' : 'none'; });
+        arrow.textContent = folded ? ' \u25be' : ' \u25b8';
+        card.dataset.folded = folded ? '' : '1';
+      };
+    });
     $app.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => {
       if (screen === 'live' && b.dataset.nav !== 'live') stopCamera();
       screen = b.dataset.nav === 'home' && flow ? 'flow' : b.dataset.nav; render();
