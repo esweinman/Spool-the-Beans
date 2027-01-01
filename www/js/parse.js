@@ -246,7 +246,11 @@
     s.nozzle_diameter = [String(printer.nozzle)];
     s.printable_area = ['0x0', `${printer.buildVolume.x}x0`, `${printer.buildVolume.x}x${printer.buildVolume.y}`, `0x${printer.buildVolume.y}`];
     s.printable_height = String(printer.buildVolume.z);
-    if (overrides) for (const k in overrides) s[k] = overrides[k];
+    if (overrides) for (const k in overrides) {
+      // Dual-nozzle files store per-nozzle arrays; keep shape, set every entry
+      s[k] = Array.isArray(s[k]) ? s[k].map(() => Array.isArray(overrides[k]) ? overrides[k][0] : overrides[k]) : overrides[k];
+      if (Array.isArray(overrides[k]) && k === 'filament_settings_id') s[k] = overrides[k];
+    }
     s.print_settings_id = (s.print_settings_id || '').replace(/@BBL \w+/, '@BBL ' + printer.model.replace('Bambu Lab ', ''));
     if (Array.isArray(s.filament_settings_id)) {
       const n = s.filament_settings_id.length;
