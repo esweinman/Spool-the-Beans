@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.46.0';
+  const APP_VERSION_FALLBACK = '1.47.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -1331,7 +1331,7 @@
         const ov = {};
         for (const c of flow.changes) if (KEY[c.setting]) ov[KEY[c.setting]] = c.setting === 'Ironing' ? (c.to === 'no' ? 'no ironing' : c.to) : String(c.to);
         const conv = await STBParse.convert3MF(flow.parsed, printer(), ov);
-        if (conv.ok) { await downloadBlob(conv.blob, flow.parsed.fileName.replace(/\.3mf$/i, '') + '-updated.3mf'); toast('Updated 3MF downloaded'); }
+        if (conv.ok) { await downloadBlob(conv.blob, suggestedPresetName().toLowerCase() + '-' + flow.parsed.fileName.replace(/\.3mf$/i, '').toLowerCase() + '.3mf'); toast('Updated 3MF downloaded'); }
         else toast('Updated 3MF failed: ' + (conv.reason || 'unknown'));
       } catch (e) { toast('Updated 3MF failed: ' + e.message); }
       if (flow.savedId) return;
@@ -1343,7 +1343,7 @@
           fileName: flow.parsed ? flow.parsed.fileName : m.hist.fileName,
           filamentSummary: flow.filamentSummary, answers: { ...flow.answers },
           changes: flow.changes.map(c => ({ ...c })), alreadyRight: [...flow.alreadyRight],
-          warnings: [...flow.warnings], slotMap: flow.slotMap ? [...flow.slotMap] : (m.hist.slotMap || []) });
+          warnings: [], slotMap: flow.slotMap ? [...flow.slotMap] : (m.hist.slotMap || []) });
         flow.savedId = m.hist.id; save(); toast('History setup updated'); render(); return;
       }
       saveSetup(); render();
@@ -1359,7 +1359,7 @@
       fileName: flow.parsed ? flow.parsed.fileName : '',
       filamentSummary: flow.filamentSummary, answers: { ...flow.answers },
       changes: flow.changes.map(c => ({ ...c })), alreadyRight: [...flow.alreadyRight],
-      warnings: [...flow.warnings], slotMap: flow.slotMap ? [...flow.slotMap] : [], outcome: null, failureReason: '', failureNote: '', presetId: null,
+      warnings: [], slotMap: flow.slotMap ? [...flow.slotMap] : [], outcome: null, failureReason: '', failureNote: '', presetId: null,
       presetName: suggestedPresetName()
     };
     state.history.unshift(setup);
@@ -1510,7 +1510,6 @@
       <h2>${esc(s.title)}</h2>
       <p class="sub">${esc(s.date)} · ${esc(s.fileName || '')} · ${esc(s.filamentSummary || '')}${s.fileName ? ' · ' + esc(s.fileName) : ''}</p>
       <div>${outcomeTag(s)}</div>
-      ${s.warnings && s.warnings.length ? s.warnings.map(w => `<div class="card bad"><span class="tag bad">MAPPING WARNING</span><div class="small" style="margin-top:7px">${esc(w)}</div></div>`).join('') : ''}
       ${changesByTab(s.changes).map(g => `<div class="card"><span class="tag">${esc((caps().bambu ? g.tab : (GENERIC_GROUPS[g.tab] || g.tab)).toUpperCase())}</span>
         ${g.items.map(c => `<div class="row"><span>${esc(c.setting)}</span><span class="v">${c.from ? `<span class="muted">${esc(c.from)} →</span> ` : ''}${editingSetup ? `<input data-edit-setting="${esc(c.setting)}" value="${esc(c.to)}" style="width:90px;text-align:right">` : esc(c.to)}</span></div>`).join('')}</div>`).join('')}
       <button class="btn ${editingSetup ? 'primary' : ''}" id="editSetup">${editingSetup ? 'Save edits' : 'Edit options'}</button>
