@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.43.0';
+  const APP_VERSION_FALLBACK = '1.44.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -446,7 +446,7 @@
       pointers.set(e.pointerId, [e.clientX, e.clientY]);
       if (pointers.size === 1) {
         ay -= (e.clientX - prev[0]) * 0.02;
-        ax -= (e.clientY - prev[1]) * 0.02;
+        ax += (e.clientY - prev[1]) * 0.02;
         ax = Math.max(-Math.PI, Math.min(Math.PI, ax));
       } else if (pointers.size === 2) {
         const [a, b] = [...pointers.values()];
@@ -532,7 +532,7 @@
       if (pointers.size === 1) {
         if (cv) {
           ay -= (e.clientX - prev[0]) * 0.02;
-          ax -= (e.clientY - prev[1]) * 0.02;
+          ax += (e.clientY - prev[1]) * 0.02;
           ax = Math.max(-Math.PI, Math.min(Math.PI, ax));
         } else { tx += e.clientX - prev[0]; ty += e.clientY - prev[1]; }
       } else if (pointers.size === 2) {
