@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '3.0.3';
+  const APP_VERSION_FALLBACK = '3.0.4';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -739,6 +739,9 @@
     flow.nozzleAdvice = '';
     flow.plateAdvice = '';
     flow.extraAdvice = learningAdvice(flow.answers.filamentChoice || '');
+    const designerPreset = p && p.settings && p.settings.print_settings_id;
+    if (designerPreset && /standard/i.test(designerPreset))
+      flow.extraAdvice.push(['DESIGNER PRESET', 'Creator used a standard preset (' + designerPreset + ') — standard settings should work fine for this file.']);
     const nColors = flow.answers.filamentCount || 1;
     if (nColors > 1)
       flow.extraAdvice.push(['COLOR CHANGES', nColors + ' colors = a purge at every color boundary on every layer. Put the least-used color on the auxiliary/external nozzle (Preview \u2192 Regroup filament) to cut changes, or print single-color and paint.']);
