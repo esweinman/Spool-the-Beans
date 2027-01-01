@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '2.2.6';
+  const APP_VERSION_FALLBACK = '2.2.8';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -941,6 +941,13 @@
     };
     $app.querySelectorAll('.opt[data-v]').forEach(b => b.onclick = () => {
       flow.answers[q.id] = b.dataset.v;
+      if (q.id === 'failureFix' && flow.redoFrom) {
+        const opt = (FAILURE_FIXES[flow.redoFrom.failureReason] || [])[Number(b.dataset.v)];
+        if (opt && opt.outside) {
+          flow.redoFrom.outsidePending = { instruction: opt.instruction, round: Number(b.dataset.v) };
+          save(); viewingSetupId = flow.redoFrom.id; screen = 'setup'; render(); return;
+        }
+      }
       if (q.id === 'filamentCountQ') {
         const n = Math.max(1, +b.dataset.v || 1);
         flow.answers.filamentCount = n;
@@ -1107,7 +1114,7 @@
       { label: 'Outer brim 5 mm', changes: [{ tab:'Others', setting:'Brim type', to:'outer_only' }] },
       { label: 'Brim + slower first layer', changes: [{ tab:'Others', setting:'Brim type', to:'outer_only' }, { tab:'Speed', setting:'Initial layer speed', to:'30' }] }],
     'Stringing': [
-      { label: 'Nozzle temp down 5 °C (filament preset)', changes: [{ tab:'Filament', setting:'Nozzle temperature', to:'Lower by 5 °C in filament preset' }] },
+      { outside: true, instruction: 'Dry filament 4-6 hours, lower nozzle 5 °C in filament preset. Reprint.', label: 'Dry filament, then nozzle temp down 5 °C', changes: [{ tab:'Filament', setting:'Nozzle temperature', to:'Dry filament 4-6h; lower nozzle 5 °C in filament preset' }] },
       { label: 'Slower outer wall', changes: [{ tab:'Speed', setting:'Outer wall speed', to:'40' }] }],
     'Poor layer adhesion': [
       { label: 'Nozzle temp up 5 °C (filament preset)', changes: [{ tab:'Filament', setting:'Nozzle temperature', to:'Raise by 5 °C in filament preset' }] },
@@ -1117,12 +1124,39 @@
       { label: 'Ironing top surfaces', changes: [{ tab:'Quality', setting:'Ironing', to:'top surfaces' }] },
       { label: 'Top shell layers 5', changes: [{ tab:'Strength', setting:'Top shell layers', to:'5' }] }],
     'Clog': [
+      { outside: true, instruction: 'Cold pull the nozzle (or replace it). Reprint same setup.', label: 'Cold pull / replace nozzle, then reprint same', changes: [{ tab:'Filament', setting:'Nozzle', to:'Cold pull or replace nozzle before reprint' }] },
       { label: 'Slower outer wall', changes: [{ tab:'Speed', setting:'Outer wall speed', to:'40' }] },
       { label: 'Nozzle temp up 5 °C (filament preset)', changes: [{ tab:'Filament', setting:'Nozzle temperature', to:'Raise by 5 °C in filament preset' }] }],
     'Filament grouping / wrong nozzle': [
-      { label: 'Regroup both to Main nozzle in Studio', changes: [{ tab:'Preview', setting:'Regroup filament', to:'Both filaments to Main nozzle, none to Auxiliary' }] }],
+      { outside: true, instruction: 'In Studio Preview → Regroup filament: both filaments to Main nozzle, none to Auxiliary. Re-slice, reprint.', label: 'Regroup both to Main nozzle in Studio', changes: [{ tab:'Preview', setting:'Regroup filament', to:'Both filaments to Main nozzle, none to Auxiliary' }] }],
     'Elephant foot': [
       { label: 'Elephant foot compensation 0.15', changes: [{ tab:'Quality', setting:'Elephant foot compensation', to:'0.15' }] }],
+    'First layer not sticking': [
+      { outside: true, instruction: 'Wash plate with warm water + dish soap, dry, do not touch surface. Raise bed 5 °C in filament preset. Reprint.', label: 'Wash plate soap/water, bed temp up 5 °C', changes: [{ tab:'Filament', setting:'Plate temperature', to:'Wash plate; raise bed 5 °C in filament preset' }] },
+      { label: 'Slower first layer', changes: [{ tab:'Speed', setting:'Initial layer speed', to:'30' }] },
+      { label: 'Outer brim 5 mm', changes: [{ tab:'Others', setting:'Brim type', to:'outer_only' }] }],
+    'Blobs / zits': [
+      { outside: true, instruction: 'Run Flow Dynamics calibration for this filament in Studio, save K to filament preset. Reprint.', label: 'Recalibrate pressure advance (K)', changes: [{ tab:'Filament', setting:'Flow Dynamics (K)', to:'Recalibrate K for this filament' }] },
+      { outside: true, instruction: 'Dry filament 4-6 hours. Reprint.', label: 'Dry filament', changes: [{ tab:'Filament', setting:'Filament', to:'Dry filament 4-6h before reprint' }] },
+      { label: 'Seam position Aligned', changes: [{ tab:'Quality', setting:'Seam position', to:'aligned' }] }],
+    'Weak overhangs': [
+      { label: 'Slower outer wall', changes: [{ tab:'Speed', setting:'Outer wall speed', to:'40' }] },
+      { label: 'Supports on (tree)', changes: [{ tab:'Support', setting:'Enable support', to:'1' }, { tab:'Support', setting:'Support type', to:'tree(auto)' }] }],
+    'Layer shift': [
+      { label: 'Gyroid infill + slower outer wall', changes: [{ tab:'Strength', setting:'Sparse infill pattern', to:'gyroid' }, { tab:'Speed', setting:'Outer wall speed', to:'40' }] },
+      { outside: true, instruction: 'Check/tighten X/Y belts. Reprint same setup.', label: 'Check belt tension, then reprint same', changes: [{ tab:'Speed', setting:'Outer wall speed', to:'Check belts; reprint same setup' }] }],
+    'Ringing / ghosting': [
+      { label: 'Slower outer wall', changes: [{ tab:'Speed', setting:'Outer wall speed', to:'40' }] },
+      { outside: true, instruction: 'Run vibration/input shaping calibration on printer. Reprint same setup.', label: 'Run input shaping calibration, reprint same', changes: [{ tab:'Speed', setting:'Outer wall speed', to:'Run vibration calibration; reprint same' }] }],
+    'Under-extrusion / gaps': [
+      { outside: true, instruction: 'Dry filament 4-6 hours and cold pull nozzle. Reprint same setup.', label: 'Dry filament + cold pull, reprint same', changes: [{ tab:'Filament', setting:'Filament', to:'Dry filament; cold pull nozzle' }] },
+      { label: 'Slower outer wall', changes: [{ tab:'Speed', setting:'Outer wall speed', to:'40' }] },
+      { label: 'Nozzle temp up 5 °C (filament preset)', changes: [{ tab:'Filament', setting:'Nozzle temperature', to:'Raise by 5 °C in filament preset' }] }],
+    'Layer separation / cracking': [
+      { label: 'Nozzle temp up 5 °C, reduce cooling', changes: [{ tab:'Filament', setting:'Nozzle temperature', to:'Raise nozzle 5 °C; reduce fan in filament preset' }] },
+      { label: 'Slower outer wall', changes: [{ tab:'Speed', setting:'Outer wall speed', to:'40' }] }],
+    'Wet filament (popping/rough)': [
+      { outside: true, instruction: 'Dry filament 4-6 hours. Reprint same setup.', label: 'Dry filament 4-6h, reprint same', changes: [{ tab:'Filament', setting:'Filament', to:'Dry filament 4-6h before reprint' }] }],
     'Other': []
   };
 
@@ -1265,17 +1299,19 @@
   // Studio tab order + setting order within each tab (from Studio screenshots)
   const TAB_ORDER = ['Quality', 'Strength', 'Speed', 'Support', 'Others', 'Filament', 'Preview'];
   const SETTING_ORDER = [
-    // Quality: Layer height, Line width, Seam, Precision, Ironing, Wall generator, Advanced
-    'Layer height','Initial layer height','Ironing',
-    // Strength: Walls, Top/bottom shells, Sparse infill, Advanced
+    // Quality tab top-down: Layer height, Initial layer height, Line width, Seam position,
+    // Precision (Elephant foot), Ironing, Wall generator, Advanced
+    'Layer height','Initial layer height','Seam position','Elephant foot compensation','Ironing',
+    // Strength tab: Wall loops, Top shell layers, Bottom shell layers, Sparse infill density/pattern
     'Wall loops','Top shell layers','Bottom shell layers','Sparse infill density','Sparse infill pattern',
-    // Speed: Initial layer speed, Other layers speed, Travel, Acceleration
+    // Speed tab: Initial layer speed, Outer wall speed, then rest
     'Initial layer speed','Outer wall speed',
-    // Support: Support, Raft, Filament for Supports, Advanced
+    // Support tab: Enable, Type, Style, Filament for Supports, Advanced:
+    // Top Z, Bottom Z, Top interface, XY distance, tree branch/tip/distance
     'Enable support','Support type','Support style','Support/raft interface filament',
-    'Tree branch diameter','Tree tip diameter','Tree branch distance',
     'Top Z distance','Bottom Z distance','Top interface layers','Support/object XY distance',
-    // Others: Bed adhesion, Prime tower, Purge, Special mode, Advanced
+    'Tree branch diameter','Tree tip diameter','Tree branch distance',
+    // Others tab: Brim type
     'Brim type'
   ];
   function changesByTab(changes) {
@@ -1634,7 +1670,7 @@
   }
 
   function exportProcessPreset(name, changes, printerModel) {
-    const keyFor = { 'Layer height':'layer_height','Ironing':'ironing_type','Sparse infill density':'sparse_infill_density','Sparse infill pattern':'sparse_infill_pattern','Top shell layers':'top_shell_layers','Bottom shell layers':'bottom_shell_layers','Outer wall speed':'outer_wall_speed','Initial layer speed':'initial_layer_speed','Enable support':'enable_support','Support type':'support_type','Support style':'support_style','Tree branch diameter':'tree_support_branch_diameter','Tree tip diameter':'tree_support_tip_diameter','Tree branch distance':'tree_support_branch_distance','Top Z distance':'support_top_z_distance','Bottom Z distance':'support_bottom_z_distance','Top interface layers':'support_interface_top_layers','Support/object XY distance':'support_object_xy_distance','Brim type':'brim_type' };
+    const keyFor = { 'Layer height':'layer_height','Ironing':'ironing_type','Sparse infill density':'sparse_infill_density','Sparse infill pattern':'sparse_infill_pattern','Top shell layers':'top_shell_layers','Bottom shell layers':'bottom_shell_layers','Outer wall speed':'outer_wall_speed','Initial layer speed':'initial_layer_speed','Enable support':'enable_support','Support type':'support_type','Support style':'support_style','Tree branch diameter':'tree_support_branch_diameter','Tree tip diameter':'tree_support_tip_diameter','Tree branch distance':'tree_support_branch_distance','Top Z distance':'support_top_z_distance','Bottom Z distance':'support_bottom_z_distance','Top interface layers':'support_interface_top_layers','Support/object XY distance':'support_object_xy_distance','Brim type':'brim_type','Wall loops':'wall_loops','Seam position':'seam_position','Elephant foot compensation':'elefant_foot_compensation' };
     const short = printerModel.replace('Bambu Lab ','');
     const out = { type:'process', name, from:'User', inherits:'0.20mm Standard @BBL ' + short,
       print_settings_id:name, compatible_printers:[printerModel + ' 0.4 nozzle'], version:'2.9.0.93' };
@@ -1740,7 +1776,9 @@
       <label class="f">Notes</label>
       <textarea id="failNote" placeholder="What you saw">${esc(s.failureNote || '')}</textarea>
       <button class="btn primary" id="saveFail">Save failure info</button>
-      <button class="btn primary" id="redoWalk">Redo walkthrough with fix</button></div>`;
+      ${s.outsidePending ? `<div class="card" style="margin-top:10px"><b>Do this, then reprint:</b><div class="small" style="margin-top:6px">${esc(s.outsidePending.instruction)}</div>
+        <button class="btn primary" id="outsideDone" style="margin-top:10px">I did this and it still failed — next step</button></div>`
+      : `<button class="btn primary" id="redoWalk">Redo walkthrough with fix</button>`}</div>`;
   }
   function bindFailForm(s) {
     const b = document.getElementById('saveFail');
@@ -1754,23 +1792,33 @@
       }
       save(); toast('Failure recorded'); render();
     };
+    const od = document.getElementById('outsideDone');
+    if (od) od.onclick = () => {
+      const round = (s.outsidePending.round || 0) + 1;
+      s.outsidePending = null; save();
+      startRedo(s, round);
+    };
     const redo = document.getElementById('redoWalk');
     if (redo) redo.onclick = () => {
       s.failureReason = document.getElementById('failReason').value;
       s.failureNote = document.getElementById('failNote').value.trim();
-      save();
+      save(); startRedo(s, 0);
+    };
+  }
+  function startRedo(s, round) {
       const base = (s.presetName || s.title).replace(/-update\d+$/, '');
       const n = state.history.filter(x => (x.presetName || x.title).replace(/-update\d+$/, '') === base).length;
       flow = { parsed: null, step: 'questions', qi: 0, plan: null, answers: { past: 'adjust' },
         warnings: [], slots: null, slotsError: null, changes: [], alreadyRight: [],
         converted: null, projectFilaments: s.projectFilaments || [], pastSetup: s, pastChecked: true,
         savedId: null, geoFlags: [], updateName: base + '-update' + n, redoFrom: s };
+      const allOpts = FAILURE_FIXES[s.failureReason] || [];
+      flow.fixRound = round;
       flow.plan = [{ id: 'failureFix', type: 'choice',
-        q: 'Fix for: ' + s.failureReason,
-        options: (FAILURE_FIXES[s.failureReason] || []).map((o, i) => ({ v: String(i), label: o.label, rec: i === 0 })) }];
+        q: 'Fix for: ' + s.failureReason + (round ? ' (step ' + (round + 1) + ')' : ''),
+        options: allOpts.slice(round).map((o, i) => ({ v: String(round + i), label: o.label, rec: i === 0 })) }];
       if (!flow.plan[0].options.length) flow.plan = [];
       screen = 'flow'; render();
-    };
   }
 
   // ---------- Presets ----------
