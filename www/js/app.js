@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '2.1.7';
+  const APP_VERSION_FALLBACK = '2.1.8';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -135,7 +135,7 @@
   }
 
   const ICONS = {
-    gear: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1.7.1.27 17l2.1.7.1.29.1 4.9 17 7M7 17l-2.1.7.1"/></svg>',
+    gear: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1.8.1.27 17l2.1.8.1.29.1 4.9 17 7M7 17l-2.1.8.1"/></svg>',
     home: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/></svg>',
     hist: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
     preset: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><rect x="13" y="4" width="4" height="4" rx="1"/><rect x="7" y="10" width="4" height="4" rx="1"/><rect x="15" y="16" width="4" height="4" rx="1"/></svg>',
@@ -654,12 +654,17 @@
     ov.style.cssText = 'position:fixed;inset:0;z-index:120;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:18px';
     ov.innerHTML = `<div class="card" style="width:100%;max-width:440px;margin:0;background:#151d24">
       <b>Downloading 3MF</b>
-      <div class="small" style="margin-top:8px">${esc(name)}<br><br>Saving to <b>Downloads/Spool the Beans</b> in your files.</div>
+      <div class="small" style="margin-top:8px">${esc(name)}<br><br>Saving to <b>Downloads/stb_3mf</b> in your files.</div>
       <button class="btn primary" id="dlPopOk" style="margin-top:14px">OK</button></div>`;
     document.body.appendChild(ov);
     ov.onclick = e => { if (e.target === ov || e.target.id === 'dlPopOk') ov.remove(); };
   }
   async function downloadBlob(blob, name) {
+    if (/\.3mf$/i.test(name) && window.STBZip) {
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      blob = STBZip.writeZip([{ name, data: buf }]);
+      name = name.replace(/\.3mf$/i, '.zip');
+    }
     const plugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AppUpdate;
     if (plugin && plugin.saveFileStart) {
       try {
@@ -673,7 +678,7 @@
           await plugin.saveFileChunk({ data: btoa(bin) });
         }
         await plugin.saveFileEnd();
-        toast('Saved to Downloads/Spool the Beans: ' + name); return;
+        toast('Saved to Downloads/stb_3mf: ' + name); return;
       } catch (e) { toast('Save failed: ' + (e.message || e)); return; }
     }
     const a = document.createElement('a');
@@ -699,7 +704,12 @@
     const p = flow.parsed;
     const fileSaysFilament = p && flow.projectFilaments.length && flow.projectFilaments.some(f => f.type);
     if (!fileSaysFilament) qs.push({ id: 'filament', q: 'What filament, and how many?', type: 'filament' });
-    else qs.push({ id: 'filamentChoice', q: 'Choose filament preset', type: 'filamentChoice' });
+    else {
+      qs.push({ id: 'filamentCountQ', q: 'How many filaments are you printing with?', type: 'choice',
+        options: [1,2,3,4].map(n => ({ v: String(n), label: n + (n===1?' filament':' filaments'),
+          sub: n === flow.projectFilaments.length ? 'What the file lists' : '', rec: n === 1 })) });
+      qs.push({ id: 'filamentChoice', q: 'Choose filament preset', type: 'filamentChoice' });
+    }
     const flags = p ? STBParse.geometryFlags(p.geo, printer().buildVolume) : [];
     flow.geoFlags = flags;
     const geo = p && p.geo;
@@ -961,7 +971,7 @@
       flow.qi++; render();
     };
     $app.querySelectorAll('[data-fil]').forEach(b => b.onclick = () => {
-      flow.answers.filamentChoice = b.dataset.fil; flow.answers.filamentCount = 1; flow.projectFilaments = flow.projectFilaments.slice(0,1);
+      flow.answers.filamentChoice = b.dataset.fil;
       flow.answers.filament = b.dataset.fil;
       flow.answers.filamentPreset = b.dataset.preset || '';
       flow.qi++; render();
@@ -975,7 +985,7 @@
     if (filListNext) filListNext.onclick = () => {
       flow.answers.filamentChoice = document.getElementById('qFilChoice').value;
       flow.answers.filament = flow.answers.filamentChoice;
-      flow.answers.filamentCount = 1; flow.projectFilaments = flow.projectFilaments.slice(0,1);
+
       flow.qi++; render();
     };
     const filRecBtn = document.getElementById('filRecBtn');
@@ -1253,7 +1263,7 @@
   }
 
   function suggestedPresetName() {
-    // Multiple calibrations: list each type, e.g. Skin+PLA2.1.7.4-Slow-TreeSlim
+    // Multiple calibrations: list each type, e.g. Skin+PLA2.1.8.4-Slow-TreeSlim
     const filNames = [...new Set((flow.slotMap||[]).filter(v=>v&&String(v).startsWith('fil:')).map(v=>v.slice(4).split('|')[0]))];
     let brand, rest;
     if (filNames.length > 1) {
@@ -1431,7 +1441,18 @@
       try {
         const KEY = { 'Layer height':'layer_height','Ironing':'ironing_type','Sparse infill density':'sparse_infill_density','Sparse infill pattern':'sparse_infill_pattern','Top shell layers':'top_shell_layers','Bottom shell layers':'bottom_shell_layers','Outer wall speed':'outer_wall_speed','Initial layer speed':'initial_layer_speed','Enable support':'enable_support','Support type':'support_type','Support style':'support_style','Tree branch diameter':'tree_support_branch_diameter','Tree tip diameter':'tree_support_tip_diameter','Tree branch distance':'tree_support_branch_distance','Top Z distance':'support_top_z_distance','Bottom Z distance':'support_bottom_z_distance','Top interface layers':'support_top_interface_layers','Support/object XY distance':'support_object_xy_distance','Brim type':'brim_type' };
         const ov = {};
-        for (const c of flow.changes) if (KEY[c.setting]) ov[KEY[c.setting]] = c.setting === 'Ironing' ? (c.to === 'no' ? 'no ironing' : c.to) : String(c.to);
+        for (const c of flow.changes) if (KEY[c.setting]) {
+          let v = String(c.to);
+          if (c.setting === 'Ironing') v = (v === 'no' || v === 'Off') ? 'no ironing' : v;
+          else if (c.setting === 'Support type') v = /tree/i.test(v) ? 'tree(auto)' : v;
+          else if (c.setting === 'Brim type') v = /outer/i.test(v) ? 'outer_brim' : /no/i.test(v) ? 'no_brim' : 'auto_brim';
+          else { const m = v.match(/-?\d+(\.\d+)?/); if (m) v = m[0] + (/%/.test(v) ? '%' : ''); }
+          ov[KEY[c.setting]] = v;
+        }
+        if (flow.answers.filamentChoice) {
+          const n = Math.max(1, flow.answers.filamentCount || 1);
+          ov.filament_settings_id = Array(n).fill(flow.answers.filamentChoice);
+        }
         const conv = await STBParse.convert3MF(flow.parsed, printer(), ov);
         if (conv.ok) { await downloadBlob(conv.blob, suggestedPresetName().toLowerCase() + '-' + flow.parsed.fileName.replace(/\.3mf$/i, '').toLowerCase() + '.3mf'); toast('Updated 3MF downloaded'); }
         else toast('Updated 3MF failed: ' + (conv.reason || 'unknown'));
