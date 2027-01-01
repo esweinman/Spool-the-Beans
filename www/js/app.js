@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '3.0.9';
+  const APP_VERSION_FALLBACK = '3.1.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -897,8 +897,9 @@
       }
       const recMat = (state.filaments.find(f => f.name === recName) || {}).material || projType;
       // Second choice: calibrated preset of a different material first
-      const secondCal = state.presets.find(x => x.kind === 'filament' && /calibrated/i.test(x.name) &&
+      const secondCands = state.presets.filter(x => x.kind === 'filament' && /calibrated/i.test(x.name) &&
         !x.name.toUpperCase().includes(recMat));
+      const secondCal = secondCands.find(x => !/(silk|marble|matte|glow|wood|cf)/i.test(x.name)) || secondCands[0];
       let second = null;
       if (secondCal) {
         const base2 = secondCal.name.replace(/\s*@.*$/, '').replace(/\s*-\s*calibrated.*$/i, '').trim();
@@ -1370,7 +1371,7 @@
     // Multiple calibrations: list each type, e.g. Skin+PLA2.0-0.4-Slow-TreeSlim
     const filNames = [...new Set((flow.slotMap||[]).filter(v=>v&&String(v).startsWith('fil:')).map(v=>v.slice(4).split('|')[0]))];
     let brand, rest;
-    if (filNames.length > 1) {
+    if (filNames.length > 1 && (flow.projectFilaments||[]).length > 1) {
       const labels = filNames.map(n => {
         const pr = linkedPresetFor(n);
         const src = pr ? pr.name.replace(/\s*@.*$/,'').replace(/\s*-\s*calibrated.*$/i,'') : n;
@@ -2502,7 +2503,7 @@
     if (document.getElementById('updateModal')) return;
     const modal = document.createElement('div');
     modal.id = 'updateModal';
-    modal.style.cssText = 'position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:20px';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box';
     modal.innerHTML = `<div class="card" style="max-width:420px;width:100%;margin:0;background:#1a2129">
       <div>Version <b>${esc(latest)}</b> is ready.</div>
       <div id="updateProgress" class="small" style="margin-top:10px;display:none"></div>

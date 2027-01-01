@@ -72,6 +72,12 @@
       const colours = out.settings.filament_colour || [];
       out.filaments = ids.map((id, i) => ({ preset: id, type: types[i] || '', colour: colours[i] || '' }));
     }
+    const ms = await zip.extract('Metadata/model_settings.config');
+    if (ms && out.filaments) {
+      const textMs = dec.decode(ms);
+      const extruders = [...new Set([...textMs.matchAll(/key="extruder" value="(\d+)"/g)].map(m => parseInt(m[1], 10)))];
+      if (extruders.length) out.usedFilaments = extruders.map(e => out.filaments[e - 1]).filter(Boolean);
+    }
     const si = await zip.extract('Metadata/slice_info.config');
     if (si) {
       const text = dec.decode(si);
