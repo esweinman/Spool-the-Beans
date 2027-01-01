@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.33.0';
+  const APP_VERSION_FALLBACK = '1.34.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -412,6 +412,10 @@
     let ax = 0.9, ay = 0.7, zoom = 1;
     const draw = () => renderSTL(cv, mesh, ax, ay, zoom);
     draw();
+    const ob = modal.querySelector('#orientBtn');
+    if (ob) ob.onclick = () => { ax = 0.9; ay = 0.7; zoom = 1; draw(); };
+    const pb = modal.querySelector('#projBtn');
+    if (pb) pb.onclick = () => { const o = window.STBViewer && window.STBViewer.toggleProjection(cv); pb.textContent = o ? 'ORTHOGRAPHIC' : 'PERSPECTIVE'; draw(); };
     modal.querySelectorAll('[data-obj]').forEach(b => b.onclick = () => {
       pm = objs[+b.dataset.obj]; ax = 0.9; ay = 0.7; zoom = 1; draw();
     });
@@ -459,6 +463,7 @@
       ${pm ? '<canvas id="viewerCanvas" style="width:100%;height:62vh;display:block;touch-action:none;margin-top:10px"></canvas>'
            : `<div id="viewerWrap" style="overflow:hidden;border-radius:12px;margin-top:10px;touch-action:none">
               <img id="viewerImg" src="${plates[idx].img}" draggable="false" style="width:100%;display:block;transform-origin:center"></div>`}
+      ${pm ? '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="orientBtn" style="flex:1;padding:10px">\u27f3 ORIENT</button><button class="btn" id="projBtn" style="flex:1;padding:10px">PERSPECTIVE</button></div>' : ''}
       <div class="muted small" style="text-align:center;margin-top:8px">${pm ? 'Drag to rotate' : 'Drag to move'} \u00b7 pinch to zoom \u00b7 tap outside to close</div>
     </div>`;
     document.body.appendChild(modal);
@@ -474,6 +479,10 @@
       else if (img) img.style.transform = `translate(${tx}px,${ty}px) scale(${zoom})`;
     };
     draw();
+    const ob = modal.querySelector('#orientBtn');
+    if (ob) ob.onclick = () => { ax = 0.9; ay = 0.7; zoom = 1; draw(); };
+    const pb = modal.querySelector('#projBtn');
+    if (pb) pb.onclick = () => { const o = window.STBViewer && window.STBViewer.toggleProjection(cv); pb.textContent = o ? 'ORTHOGRAPHIC' : 'PERSPECTIVE'; draw(); };
     modal.querySelectorAll('[data-obj]').forEach(b => b.onclick = () => {
       pm = objs[+b.dataset.obj]; ax = 0.9; ay = 0.7; zoom = 1; draw();
     });
