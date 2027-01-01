@@ -1,7 +1,7 @@
 // Spool the Beans! — main app. Data stored on phone (localStorage).
 (function () {
   'use strict';
-  const APP_VERSION_FALLBACK = '1.49.0';
+  const APP_VERSION_FALLBACK = '1.50.0';
   const REPO = 'esweinman/Spool-the-Beans';
   const CHANGELOG = [
     { version: '1.9.3', date: '2026-12-31', notes: ['Fast/Fine results list every speed setting, marking ones already baked into the file.'] },
@@ -185,6 +185,15 @@
   // ---------- Home ----------
   function renderHome() {
     shell(`
+      <div class="card" data-no-collapse="1">
+        <div id="readmeHead" style="display:flex;align-items:center;cursor:pointer"><span class="tag">README</span><span style="flex:1"></span><span id="readmeArrow">\u25b8</span></div>
+        <div id="readmeBody" style="display:none" class="small">
+          <p><b>Import your filament list</b><br>Settings \u2192 Filament types owned \u2192 Add .csv. Two columns: Brand and filament, Color name. One filament per row. This replaces your previous list.</p>
+          <p><b>Import a filament preset</b><br>Settings \u2192 Filament presets \u2192 Import preset file (.json). Use the .json exported from Bambu Studio. Name it with \u201cCalibrated\u201d and the app recommends it automatically.</p>
+          <p><b>Your updated 3MF</b><br>When you Save a setup to History, the updated 3MF downloads to your phone's Downloads folder, named preset-file.3mf (e.g. sunlu-pla+2.0-0.4-slow-toolbox.3mf).</p>
+          <p><b>Add it to the slicer</b><br>Open Bambu Studio \u2192 File \u2192 Open Project (Ctrl+O) \u2192 pick the downloaded .3mf. Don't use Import \u2014 that loads geometry only and drops the settings. Confirm the plate and filament mapping, then slice.</p>
+        </div>
+      </div>
       <h1>What are we<br>printing?</h1>
       <p class="sub">Drop in a file. Get only the changes you need.</p>
       <div class="card upload" id="uploadCard">${ICONS.upload}
@@ -192,6 +201,12 @@
         <div class="s">${caps().bambu ? 'Printer check runs first, automatically' : 'Settings and geometry checked first'}</div>
       </div>
     `);
+    document.getElementById('readmeHead').onclick = () => {
+      const b = document.getElementById('readmeBody');
+      const open = b.style.display !== 'none';
+      b.style.display = open ? 'none' : 'block';
+      document.getElementById('readmeArrow').textContent = open ? '\u25b8' : '\u25be';
+    };
     document.getElementById('uploadCard').onclick = () => document.getElementById('fileInput').click();
     loadLastFile().then(last => {
       if (!last || screen !== 'home') return;
